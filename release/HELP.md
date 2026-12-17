@@ -89,13 +89,18 @@ cd ~\IdeaProjects\ricewines\home-inventory;
 
 `release/version.txt` 是唯一版本源。发布前把它写入全部 Maven 模块与前端 `package.json`，保持三处版本一致。
 
-### 1. 读取版本并写入版本源（可选：先更新 version.txt）
+### 1. 确定版本号（唯一版本源：release/version.txt）
+
+`release/version.txt` 是唯一权威版本源，**发布前必须存在且不能删除**。首次发布或升版本时，先改它，再由它驱动 Maven 与前端版本：
 
 ```powershell
-# macOS: export INVENTORY_VERSION=$(cat release/version.txt | tr -d ' \n')
-$env:INVENTORY_VERSION = (Get-Content release\version.txt).Trim();
+# 升版本示例：把 1.0.0 改为 1.0.1（只改这一处，下面第 2/3 步会自动同步）
+Set-Content release\version.txt -Value "1.0.1" -NoNewline -Encoding utf8;
+$env:INVENTORY_VERSION = (Get-Content release\version.txt -Raw).Trim();
 echo "INVENTORY_VERSION=$env:INVENTORY_VERSION";
 ```
+
+> 常见错误：只更新了 `backend/pom.xml` 和 `frontend/package.json` 却漏掉 `version.txt`，或误删了 `version.txt`，都会导致第 4 步校验失败。三处版本必须一致。
 
 ### 2. 统一更新所有 Maven 模块版本
 

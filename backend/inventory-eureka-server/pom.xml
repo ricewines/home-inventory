@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.ricewines</groupId>
         <artifactId>inventory-backend</artifactId>
-        <version>1.0.0</version>
+        <version>1.0.1</version>
     </parent>
     <artifactId>inventory-eureka-server</artifactId>
     <name>inventory-eureka-server</name>
