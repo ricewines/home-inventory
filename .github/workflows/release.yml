@@ -1,15 +1,16 @@
 # home-inventory 发布工作流（池老师出品）
-# 推送 v* 标签触发：Maven Central 发布 + 站点文档发布(gh-pages) + npm 包发布
+# 推送 v* 标签触发：Maven Central 发布 + npm 包发布
+# 站点文档（gh-pages）由 site.yml 独立发布，避免重跑站点时重复发布 Central
 on:
   push:
     tags:
       - 'v*'
-# scm-publish 需要把站点推到 gh-pages 分支，GITHUB_TOKEN 必须有 contents 写权限
+# release_job 创建 GitHub Release 需要 contents 写权限
 permissions:
   contents: write
 
 jobs:
-  # ---------- 1. 后端：Maven Central + 站点文档 ----------
+  # ---------- 1. 后端：Maven Central ----------
   deploy_job:
     runs-on: ubuntu-latest
     # 参考 invest 项目：凭据集中在 job 级 env，由 setup-java 按变量名映射到 settings.xml / GPG
@@ -41,37 +42,6 @@ jobs:
           SERVER_USERNAME: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
           SERVER_PASSWORD: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
           GPG_PASSPHRASE: ${{ secrets.GPG_PASSPHRASE }}
-
-      - name: Generate and publish site
-        working-directory: ./backend
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          # 生成站点文档
-          mvn site:site
-          # 在本地生成预览站点
-          mvn site:stage
-          # 生成仅含 github server 的 settings.xml（与 central 凭据隔离）
-          # distributionManagement.site.id = github，scm-publish 默认按此 id 取凭据
-          cat > "$RUNNER_TEMP/site-settings.xml" <<'EOF'
-          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
-            <servers>
-              <server>
-                <id>github</id>
-                <username>x-access-token</username>
-                <password>${env.GITHUB_TOKEN}</password>
-              </server>
-            </servers>
-          </settings>
-          EOF
-          # scm-publish 底层用 JGit 走 HTTPS，配置 credential helper 用 token 认证
-          git config --global credential.helper store
-          echo "https://x-access-token:${GITHUB_TOKEN}@github.com" > "$HOME/.git-credentials"
-          # scm-publish 会 clone gh-pages 到临时目录并提交，runner 默认没有提交身份
-          git config --global user.name "chixuehui"
-          git config --global user.email "chixuehui@hotmail.com"
-          # 发布站点到配置的 SCM 仓库
-          mvn scm-publish:publish-scm -s "$RUNNER_TEMP/site-settings.xml"
 
   # ---------- 2. 前端：npm 包 ----------
   npm_job:

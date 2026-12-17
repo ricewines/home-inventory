@@ -1,0 +1,56 @@
+# home-inventory 站点文档发布工作流（池老师出品）
+# - 推送 v* 标签：自动生成并发布站点文档到 gh-pages
+# - workflow_dispatch：仅重跑站点发布，不会重复发布 Maven Central / npm
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+# scm-publish 需要把站点推到 gh-pages 分支，GITHUB_TOKEN 必须有 contents 写权限
+permissions:
+  contents: write
+
+jobs:
+  site_job:
+    runs-on: ubuntu-latest
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Java JDK 21
+        uses: actions/setup-java@v6
+        with:
+          java-version: '21'
+          distribution: temurin
+          cache: maven
+
+      - name: Generate and publish site
+        working-directory: ./backend
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # 生成站点文档
+          mvn site:site
+          # 在本地生成预览站点
+          mvn site:stage
+          # 生成仅含 github server 的 settings.xml（与 central 凭据隔离）
+          # distributionManagement.site.id = github，scm-publish 默认按此 id 取凭据
+          cat > "$RUNNER_TEMP/site-settings.xml" <<'EOF'
+          <settings xmlns="http://maven.apache.org/SETTINGS/1.0.0">
+            <servers>
+              <server>
+                <id>github</id>
+                <username>x-access-token</username>
+                <password>${env.GITHUB_TOKEN}</password>
+              </server>
+            </servers>
+          </settings>
+          EOF
+          # scm-publish 底层用 JGit 走 HTTPS，配置 credential helper 用 token 认证
+          git config --global credential.helper store
+          echo "https://x-access-token:${GITHUB_TOKEN}@github.com" > "$HOME/.git-credentials"
+          # scm-publish 会 clone gh-pages 到临时目录并提交，runner 默认没有提交身份
+          git config --global user.name "chixuehui"
+          git config --global user.email "chixuehui@hotmail.com"
+          # 发布站点到配置的 SCM 仓库
+          mvn scm-publish:publish-scm -s "$RUNNER_TEMP/site-settings.xml"
