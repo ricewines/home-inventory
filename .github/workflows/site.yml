@@ -29,10 +29,12 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          # 先安装各模块到本地仓库，保证 site 阶段能解析兄弟模块依赖（独立 job 无前序 deploy）
+          mvn -B -DskipTests install
           # 生成站点文档
-          mvn site:site
+          mvn -B site:site
           # 在本地生成预览站点
-          mvn site:stage
+          mvn -B site:stage
           # 生成仅含 github server 的 settings.xml（与 central 凭据隔离）
           # distributionManagement.site.id = github，scm-publish 默认按此 id 取凭据
           cat > "$RUNNER_TEMP/site-settings.xml" <<'EOF'
