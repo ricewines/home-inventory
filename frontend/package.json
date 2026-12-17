@@ -1,6 +1,6 @@
 {
   "name": "inventory-frontend",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "家庭全屋库存管理系统前端（Vue 3 + Vant + TypeScript）",
   "license": "Apache-2.0",
   "author": "池老师 <chixuehui@hotmail.com>",

@@ -13,7 +13,7 @@
 
     <groupId>io.github.ricewines</groupId>
     <artifactId>inventory-backend</artifactId>
-    <version>1.0.0</version>
+    <version>1.0.1</version>
     <packaging>pom</packaging>
     <name>inventory-backend</name>
     <description>家庭全屋库存管理系统 - Spring Cloud 后端</description>
