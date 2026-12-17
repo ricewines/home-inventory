@@ -1,0 +1,13 @@
+io.github.ricewines.inventory
+io.github.ricewines.inventory.common
+io.github.ricewines.inventory.config
+io.github.ricewines.inventory.controller
+io.github.ricewines.inventory.domain
+io.github.ricewines.inventory.eureka
+io.github.ricewines.inventory.gateway
+io.github.ricewines.inventory.jooq
+io.github.ricewines.inventory.jooq.tables
+io.github.ricewines.inventory.jooq.tables.pojos
+io.github.ricewines.inventory.jooq.tables.records
+io.github.ricewines.inventory.service
+io.github.ricewines.inventory.util

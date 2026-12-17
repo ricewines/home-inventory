@@ -1,0 +1,1 @@
+memberSearchIndex = [{"p":"io.github.ricewines.inventory.gateway","c":"GatewayApplication","l":"GatewayApplication()","u":"%3Cinit%3E()"},{"p":"io.github.ricewines.inventory.gateway","c":"GatewayApplication","l":"main(String[])","u":"main(java.lang.String[])"}];updateSearchResults();

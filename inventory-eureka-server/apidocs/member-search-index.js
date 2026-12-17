@@ -1,0 +1,1 @@
+memberSearchIndex = [{"p":"io.github.ricewines.inventory.eureka","c":"EurekaServerApplication","l":"EurekaServerApplication()","u":"%3Cinit%3E()"},{"p":"io.github.ricewines.inventory.eureka","c":"EurekaServerApplication","l":"main(String[])","u":"main(java.lang.String[])"}];updateSearchResults();

@@ -1,0 +1,1 @@
+typeSearchIndex = [{"l":"All Classes and Interfaces","u":"allclasses-index.html"},{"p":"io.github.ricewines.inventory.common","l":"ApiResponse"},{"p":"io.github.ricewines.inventory.common","l":"AppError"},{"p":"io.github.ricewines.inventory.common","l":"GlobalExceptionHandler"}];updateSearchResults();
