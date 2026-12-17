@@ -72,7 +72,8 @@ $env:PATH += ";" + $env:JAVA_HOME + "\bin;" + $env:USERPROFILE + "\AppData\Roami
 # 校验配置
 echo "JAVA_HOME=$env:JAVA_HOME";
 & "$env:JAVA_HOME\bin\java.exe" -version;
-mvn -v;
+cd ~\IdeaProjects\ricewines\home-inventory\backend;
+./mvnw -v;
 node -v; npm -v;
 echo "INVENTORY_VERSION=$env:INVENTORY_VERSION";
 
@@ -119,14 +120,23 @@ cd ..;
 
 ### 4. 版本一致性校验
 
+以 `release/version.txt` 为权威版本源，读取三处版本逐一比对。注意：`package.json` 含中文且无 BOM，Windows PowerShell 5.1 下必须加 `-Encoding UTF8`，否则 `Get-Content -Raw` 按 GBK 解码会乱码，导致 `ConvertFrom-Json` 失败、`$pkgVersion` 取到空值而误报"版本不一致"。
+
 ```powershell
-$pkgVersion = (Get-Content frontend\package.json -Raw | ConvertFrom-Json).version;
-$pomVersion = ([xml](Get-Content backend\pom.xml -Raw)).project.version;
-Write-Host "version.txt : $env:INVENTORY_VERSION";
+$versionTxt = (Get-Content release\version.txt -Raw).Trim();
+$pkgVersion = (Get-Content frontend\package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version;
+$pomVersion = ([xml](Get-Content backend\pom.xml -Raw -Encoding UTF8)).project.version;
+Write-Host "version.txt : $versionTxt";
 Write-Host "backend pom : $pomVersion";
 Write-Host "frontend pkg: $pkgVersion";
-if ($env:INVENTORY_VERSION -eq $pkgVersion) { Write-Host "版本一致，可继续发布" } else { throw "版本不一致！" };
+if ($versionTxt -eq $pkgVersion -and $versionTxt -eq $pomVersion) {
+    Write-Host "版本一致，可继续发布"
+} else {
+    throw "版本不一致！version.txt=$versionTxt, pom=$pomVersion, pkg=$pkgVersion"
+}
 ```
+
+> 不再依赖 `$env:INVENTORY_VERSION`：该变量由第一节的环境文件加载，若新开 PowerShell 会话或跳过加载会为空，直接拿它和版本号比较必然失败。改为从 `version.txt` 直接读取，校验更可靠。需要导出给后续发布命令时，可在校验通过后执行 `$env:INVENTORY_VERSION = $versionTxt`。
 
 ---
 
@@ -145,11 +155,11 @@ git tag -a $tag -m "发布版本 $env:INVENTORY_VERSION";
 ### 2. 推送分支和 Tag
 
 ```powershell
-git push origin main;
+git push origin dev_chixh;
 git push origin $tag;
 ```
 
-> 推送 `v*` 标签会触发 GitHub Actions 自动发布到 Maven Central 与 npm（见第八节），并生成 GitHub Release。
+> 当前开发分支为 `dev_chixh`，代码推送到该分支；推送 `v*` 标签会触发 GitHub Actions 自动发布到 Maven Central 与 npm（见第八节），并生成 GitHub Release。
 
 ### 3. 创建 GitHub Release（可选，命令行）
 
