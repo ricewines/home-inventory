@@ -1,0 +1,13 @@
+# Docker 部署 profile（--spring.profiles.active=chixuehuidocker）
+# 容器内数据目录 /database 对应宿主机 D:\Users\CXH\chixuehui-data\database
+spring:
+  datasource:
+    url: jdbc:h2:/database/home-inventory/service;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+  h2:
+    console:
+      enabled: false
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://inventory-eureka-peer1:8761/eureka/,http://inventory-eureka-peer2:8761/eureka/,http://inventory-eureka-peer3:8761/eureka/

@@ -1,0 +1,31 @@
+# ================================================================
+# Eureka 注册中心 - 本地单机模式（默认）
+#   本地调试：单节点 8761，不向自身注册、不拉取注册表。
+#   Docker 部署：使用 chixuehuidocker profile（3 节点对等集群），
+#   配置见 application-chixuehuidocker.yml 与 deploy/docker-compose.yaml。
+# ================================================================
+server:
+  port: 8761
+
+spring:
+  application:
+    name: inventory-eureka-server
+
+eureka:
+  instance:
+    hostname: localhost
+  client:
+    # 单机模式：不向自身注册、不拉取注册表
+    register-with-eureka: false
+    fetch-registry: false
+    service-url:
+      defaultZone: http://localhost:8761/eureka/
+  server:
+    # 单机模式关闭自我保护：调试时异常下线的实例可及时剔除
+    enable-self-preservation: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info

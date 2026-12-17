@@ -1,0 +1,18 @@
+# 构建产物
+node_modules/
+dist/
+target/
+backend/**/target/
+
+# 本地 H2 数据
+data/
+*.mv.db
+*.trace.db
+
+# 日志与 IDE
+*.log
+logs/
+backend/**/logs/
+.idea/
+*.iml
+.DS_Store

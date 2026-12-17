@@ -1,0 +1,27 @@
+# 池老师出品：统一换行符策略，避免跨平台发布差异
+* text=auto
+
+# Windows 脚本强制 CRLF
+*.cmd  text eol=crlf
+*.bat  text eol=crlf
+*.ps1  text eol=crlf
+
+# Shell 脚本强制 LF
+*.sh   text eol=lf
+
+# 配置文件与源码统一 LF
+*.xml  text eol=lf
+*.java text eol=lf
+*.ts   text eol=lf
+*.vue  text eol=lf
+*.yml  text eol=lf
+*.yaml text eol=lf
+*.sql  text eol=lf
+*.md   text eol=lf
+
+# 二进制文件不做换行转换
+*.jar    binary
+*.png    binary
+*.jpg    binary
+*.ico    binary
+*.mv.db  binary

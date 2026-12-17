@@ -1,0 +1,23 @@
+### 登录（经 Nginx 代理到网关）
+POST http://localhost:6080/api/auth/login
+Content-Type: application/json
+
+{
+  "username": "admin",
+  "password": "123456"
+}
+
+### 物品列表（需携带登录返回的 token）
+GET http://localhost:6080/api/items
+X-Auth-Token: {{token}}
+X-Device-Id: deploy-smoke
+
+### 时态查询：指定业务日物品列表
+GET http://localhost:6080/api/temporal/items?asOf=2026-12-17
+X-Auth-Token: {{token}}
+X-Device-Id: deploy-smoke
+
+### 预测看板
+GET http://localhost:6080/api/consumption/forecast
+X-Auth-Token: {{token}}
+X-Device-Id: deploy-smoke

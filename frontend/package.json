@@ -1,0 +1,57 @@
+{
+  "name": "inventory-frontend",
+  "version": "1.0.0",
+  "description": "家庭全屋库存管理系统前端（Vue 3 + Vant + TypeScript）",
+  "license": "Apache-2.0",
+  "author": "池老师 <chixuehui@hotmail.com>",
+  "type": "module",
+  "main": "dist/index.html",
+  "keywords": [
+    "inventory",
+    "home-inventory",
+    "vue3",
+    "vant"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/ricewines/home-inventory.git",
+    "directory": "frontend"
+  },
+  "homepage": "https://github.com/ricewines/home-inventory#readme",
+  "bugs": {
+    "url": "https://github.com/ricewines/home-inventory/issues"
+  },
+  "files": [
+    "dist",
+    "src",
+    "README.md"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "axios": "^1.7.7",
+    "pinia": "^2.2.6",
+    "vant": "^4.9.10",
+    "vue": "^3.5.12",
+    "vue-router": "^4.4.5"
+  },
+  "devDependencies": {
+    "@types/node": "^22.9.0",
+    "@vitejs/plugin-vue": "^5.1.4",
+    "@vue/test-utils": "^2.6.0",
+    "jsdom": "^25.0.1",
+    "typescript": "~5.6.3",
+    "vite": "^5.4.10",
+    "vitest": "^2.1.9",
+    "vue-tsc": "^2.1.10"
+  }
+}

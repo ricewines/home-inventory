@@ -1,0 +1,20 @@
+spring:
+  datasource:
+    url: jdbc:h2:mem:home-inventory-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1;DB_CLOSE_ON_EXIT=FALSE
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ''
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    clean-disabled: false
+
+eureka:
+  client:
+    enabled: false
+    register-with-eureka: false
+    fetch-registry: false
+
+inventory:
+  scan:
+    enabled: false

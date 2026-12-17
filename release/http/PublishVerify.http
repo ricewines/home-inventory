@@ -1,0 +1,19 @@
+### 发布后制品可访问性验证（池老师出品）
+# 将 VERSION 替换为已发布版本号，例如 1.0.0
+@VERSION = 1.0.0
+@GROUP_PATH = io/github/ricewines
+
+### Maven Central：inventory-common pom
+GET https://repo1.maven.org/maven2/{{GROUP_PATH}}/inventory-common/{{VERSION}}/inventory-common-{{VERSION}}.pom
+
+### Maven Central：inventory-service jar
+GET https://repo1.maven.org/maven2/{{GROUP_PATH}}/inventory-service/{{VERSION}}/inventory-service-{{VERSION}}.jar
+
+### Maven Central：sources jar
+GET https://repo1.maven.org/maven2/{{GROUP_PATH}}/inventory-service/{{VERSION}}/inventory-service-{{VERSION}}-sources.jar
+
+### npm：inventory-frontend 包元数据
+GET https://registry.npmjs.org/inventory-frontend/{{VERSION}}
+
+### GitHub：版本 Tag
+GET https://api.github.com/repos/ricewines/home-inventory/git/ref/tags/v{{VERSION}}
