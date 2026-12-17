@@ -38,7 +38,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $DeployDir = $PSScriptRoot
-$BasePort = 6080
+$BasePort = 5080
 
 function Write-Step([string]$msg) { Write-Host "`n[STEP] $msg" -ForegroundColor Cyan }
 function Write-Info([string]$msg) { Write-Host "[INFO] $msg" }

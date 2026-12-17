@@ -7,7 +7,7 @@
 
 | 服务（compose） | 镜像 | 宿主机端口 → 容器端口 | 说明 |
 |---|---|---|---|
-| `inventory-nginx` | `nginx:1.31` | `6080 → 80` | **统一入口**：托管前端 `dist`，`/api/` 反向代理到网关 |
+| `inventory-nginx` | `nginx:1.31` | `5080 → 80` | **统一入口**：托管前端 `dist`，`/api/` 反向代理到网关 |
 | `inventory-gateway` | `liberica-runtime-container:jre-25-slim-musl` | `6081 → 8080` | Spring Cloud Gateway，`lb://inventory-service` 路由 |
 | `inventory-service` | 同上 | `6091 → 9091` | 业务服务（H2 文件库，卷挂载 `/database`） |
 | `inventory-eureka-peer1` | 同上 | `8761 → 8761` | Eureka 集群节点 1（`chixuehuidocker`） |
@@ -54,7 +54,7 @@ bash deploy/publish.sh --version 1.0.0 --pull --skip-tests
 3. **构建前端**：`npm ci --prefer-offline` + `npm run build`（`vue-tsc --noEmit && vite build`）生成 `dist`。
 4. **校验与同步**：校验版本号对应的 jar 与 `dist` 存在；使用 `-SourceDir` 本地源码构建时，将构建产物同步到 `~/run/home-inventory` 供容器挂载。
 5. **启动容器**：确保 `shared` 网络存在，执行 `docker compose up -d --remove-orphans`。
-6. **健康检查**：轮询 `POST http://localhost:6080/api/auth/login` 直到返回 `code=0`（Nginx → Gateway → Service → H2 全链路），超时输出 `docker compose ps` 并报错。
+6. **健康检查**：轮询 `POST http://localhost:5080/api/auth/login` 直到返回 `code=0`（Nginx → Gateway → Service → H2 全链路），超时输出 `docker compose ps` 并报错。
 
 ### 参数说明
 
@@ -97,10 +97,10 @@ docker compose up -d
 docker compose ps
 
 # 2. 前端入口
-curl -I http://localhost:6080/
+curl -I http://localhost:5080/
 
 # 3. 登录（经 Nginx → 网关 → 业务服务）
-curl -s -X POST http://localhost:6080/api/auth/login \
+curl -s -X POST http://localhost:5080/api/auth/login \
   -H 'Content-Type: application/json' \
   -d '{"username":"admin","password":"123456"}'
 
@@ -137,7 +137,7 @@ powershell -ExecutionPolicy Bypass -File deploy\publish.ps1 -Version 1.0.1
 ## 业务数据与端口冲突
 
 - **数据**：宿主机 `D:\Users\CXH\chixuehui-data\database\home-inventory\service.mv.db`，Docker 与本地调试共用同一文件（不要同时启动两边，避免 H2 文件锁冲突）。
-- **端口**：`6080`（入口）、`6081`（网关直连）、`6091`（业务服务）、`8761/8762/8763`（Eureka）。与 `invest-page`（7080）和 `seen-page`（9080）不冲突；如端口被占用，修改 `docker-compose.yaml` 中对应 `ports` 映射。
+- **端口**：`5080`（入口）、`6081`（网关直连）、`6091`（业务服务）、`8761/8762/8763`（Eureka）。与 `invest-page`（7080）和 `seen-page`（9080）不冲突；如端口被占用，修改 `docker-compose.yaml` 中对应 `ports` 映射。
 
 ## 常见问题
 

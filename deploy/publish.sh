@@ -18,7 +18,7 @@ SOURCE_DIR="${INVENTORY_SOURCE_DIR:-}"
 RUN_DIR="${INVENTORY_RUN_DIR:-$HOME/run/home-inventory}"
 SKIP_TESTS=0
 DO_PULL=0
-BASE_PORT=6080
+BASE_PORT=5080
 
 while [ $# -gt 0 ]; do
   case "$1" in

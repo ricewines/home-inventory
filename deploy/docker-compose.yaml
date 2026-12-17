@@ -1,6 +1,6 @@
 # ================================================================
 # home-inventory Docker 部署栈
-#   nginx(6080) → inventory-gateway(8080) → inventory-service(9091) + H2 文件库
+#   nginx(5080) → inventory-gateway(8080) → inventory-service(9091) + H2 文件库
 #   注册中心：inventory-eureka-server 3 节点对等集群（chixuehuidocker profile）
 # 版本号：环境变量 INVENTORY_VERSION（默认 1.0.0），对应 ~/run/home-inventory 下构建产物
 # 作者：池老师
@@ -87,7 +87,7 @@ services:
     networks:
       - shared
     ports:
-      - '6080:80'
+      - '5080:80'
     restart: unless-stopped
     volumes:
       - '~/run:/run/html:ro'
