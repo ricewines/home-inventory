@@ -51,9 +51,10 @@ public class AuthTokenFilter extends OncePerRequestFilter {
             if (username == null) {
                 String deviceId = request.getHeader("X-Device-Id");
                 if (authService.isTrusted(deviceId)) {
-                    Map<String, Object> session = authService.deviceLogin(
+                    // 设备免登录返回 SessionView POJO，直接取 username 字段
+                    var session = authService.deviceLogin(
                             new io.github.ricewines.inventory.domain.Dtos.DeviceLoginInput(deviceId));
-                    username = (String) session.get("username");
+                    username = session.username();
                 }
             }
             if (username != null && SecurityContextHolder.getContext().getAuthentication() == null) {

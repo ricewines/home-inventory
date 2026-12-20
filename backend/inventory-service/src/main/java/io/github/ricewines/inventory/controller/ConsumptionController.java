@@ -2,14 +2,18 @@ package io.github.ricewines.inventory.controller;
 
 import io.github.ricewines.inventory.common.ApiResponse;
 import io.github.ricewines.inventory.domain.Dtos;
+import io.github.ricewines.inventory.domain.Views;
 import io.github.ricewines.inventory.service.ConsumptionService;
 import io.github.ricewines.inventory.service.InventoryService;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
-import java.util.Map;
 
-/** 消耗预测与补货接口（FR-J / FR-F）。 */
+/**
+ * 消耗预测与补货接口（FR-J / FR-F）。
+ *
+ * @author 池老师
+ */
 @RestController
 @RequestMapping("/api")
 public class ConsumptionController {
@@ -21,27 +25,32 @@ public class ConsumptionController {
         this.inventory = inventory;
     }
 
+    /** 预测看板。 */
     @GetMapping("/consumption/forecast")
-    public ApiResponse<List<Map<String, Object>>> forecastBoard() {
+    public ApiResponse<List<Views.ForecastView>> forecastBoard() {
         return ApiResponse.ok(consumption.forecastBoard());
     }
 
+    /** 单品预测。 */
     @GetMapping("/consumption/{itemId}")
-    public ApiResponse<Map<String, Object>> forecast(@PathVariable Long itemId) {
+    public ApiResponse<Views.ForecastView> forecast(@PathVariable Long itemId) {
         return ApiResponse.ok(consumption.forecast(itemId));
     }
 
+    /** 全量重算。 */
     @PostMapping("/consumption/recalc")
-    public ApiResponse<Map<String, Object>> recalc(@RequestParam(defaultValue = "manual") String trigger) {
+    public ApiResponse<Views.RecalcResultView> recalc(@RequestParam(defaultValue = "manual") String trigger) {
         return ApiResponse.ok(consumption.recalcAll(trigger));
     }
 
+    /** 处理预测项。 */
     @PostMapping("/consumption/{itemId}/handle")
     public ApiResponse<Void> handle(@PathVariable Long itemId, @RequestBody Dtos.ForecastHandleInput in) {
         consumption.handle(itemId, in.action());
         return ApiResponse.ok(null);
     }
 
+    /** 设置提醒提前量。 */
     @PatchMapping("/consumption/{itemId}/alert-days")
     public ApiResponse<Void> alertDays(@PathVariable Long itemId, @RequestBody Dtos.AlertDaysInput in) {
         consumption.setAlertDays(itemId, in.days());
@@ -50,13 +59,13 @@ public class ConsumptionController {
 
     /** 合并补货清单：阈值路径 + 预测路径去重。 */
     @GetMapping("/restock")
-    public ApiResponse<List<Map<String, Object>>> restock() {
+    public ApiResponse<List<Views.RestockView>> restock() {
         return ApiResponse.ok(consumption.mergedRestock());
     }
 
     /** 仅阈值路径（低库存）。 */
     @GetMapping("/restock/threshold")
-    public ApiResponse<List<Map<String, Object>>> thresholdRestock() {
+    public ApiResponse<List<Views.ItemView>> thresholdRestock() {
         return ApiResponse.ok(inventory.restockList());
     }
 }

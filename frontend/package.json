@@ -1,6 +1,6 @@
 {
   "name": "inventory-frontend",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "家庭全屋库存管理系统前端（Vue 3 + Vant + TypeScript）",
   "license": "Apache-2.0",
   "author": "池老师 <chixuehui@hotmail.com>",
@@ -35,23 +35,24 @@
     "build": "vue-tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "update-check": "npm install --no-save npm-check && npm-check -u"
   },
   "dependencies": {
-    "axios": "^1.7.7",
-    "pinia": "^2.2.6",
-    "vant": "^4.9.10",
-    "vue": "^3.5.12",
-    "vue-router": "^4.4.5"
+    "axios": "^1.22.0",
+    "pinia": "^4.1.1",
+    "vant": "^4.10.2",
+    "vue": "^3.5.48",
+    "vue-router": "^5.7.6"
   },
   "devDependencies": {
-    "@types/node": "^22.9.0",
-    "@vitejs/plugin-vue": "^5.1.4",
+    "@types/node": "^26.6.12",
+    "@vitejs/plugin-vue": "^6.1.2",
     "@vue/test-utils": "^2.6.0",
-    "jsdom": "^25.0.1",
-    "typescript": "~5.6.3",
-    "vite": "^5.4.10",
-    "vitest": "^2.1.9",
-    "vue-tsc": "^2.1.10"
+    "jsdom": "^31.3.0",
+    "typescript": "~6.0.3",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2",
+    "vue-tsc": "^3.4.3"
   }
 }

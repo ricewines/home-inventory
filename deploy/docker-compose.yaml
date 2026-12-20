@@ -55,12 +55,14 @@ services:
       - inventory-eureka-peer3
     networks:
       - shared
+    # 业务服务端口：仅绑定宿主机回环地址，localhost:6091（含 /h2-console）本地可访问，
+    # 外部网络无法连通该端口；对外统一入口只有 nginx 5080。切勿改为 0.0.0.0:6091:9091。
     ports:
-      - '6091:9091'
+      - '127.0.0.1:6091:9091'
     restart: unless-stopped
     volumes:
       - '~/run/home-inventory/backend/inventory-service/target/inventory-service-${INVENTORY_VERSION:-1.0.0}.jar:/app.jar'
-      - 'D:\Users\CXH\chixuehui-data\database:/database'
+      - 'D:\Users\CXH\data\database:/database'
     working_dir: /
 
   # ---------------- API 网关 ----------------

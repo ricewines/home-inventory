@@ -77,11 +77,11 @@
 
         <div style="margin-top: 14px">
           <label class="field-label">采购单价（元，选填，自动更新物品单价）</label>
-          <van-field v-model="unitPrice" type="number" placeholder="可直接填单价，或用下方计算器" />
+          <van-field v-model="unitPrice" type="number" placeholder="可直接填单价，或用下方计算器" name="unit-price" id="unit-price" autocomplete="off" />
           <div class="calc-panel" style="margin-top: 8px">
             <div class="row" style="gap: 6px; align-items: center; flex-wrap: wrap">
               <span class="muted">总价</span>
-              <input v-model="totalPrice" class="mini-input" type="number" placeholder="¥" />
+              <input v-model="totalPrice" class="mini-input" type="number" placeholder="¥" name="total-price" id="total-price" autocomplete="off" />
               <span class="muted">÷ 实际数量</span>
               <span class="mono">{{ actualQty }}</span>
               <van-button size="mini" type="primary" plain @click="calcUnitPrice">算单价</van-button>
@@ -92,7 +92,7 @@
 
         <div style="margin-top: 12px">
           <label class="field-label">备注</label>
-          <van-field v-model="note" placeholder="如：超市促销多买了几提" />
+          <van-field v-model="note" placeholder="如：超市促销多买了几提" name="note" id="note" autocomplete="off" />
         </div>
 
         <van-button block round type="primary" style="margin-top: 16px" :loading="saving" @click="confirmPurchase">

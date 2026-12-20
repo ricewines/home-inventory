@@ -6,7 +6,7 @@
     <parent>
         <groupId>io.github.ricewines</groupId>
         <artifactId>inventory-backend</artifactId>
-        <version>1.0.1</version>
+        <version>1.0.2</version>
     </parent>
     <artifactId>inventory-common</artifactId>
     <name>inventory-common</name>
@@ -15,7 +15,7 @@
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-web</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>

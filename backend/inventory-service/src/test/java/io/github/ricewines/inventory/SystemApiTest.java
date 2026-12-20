@@ -78,16 +78,43 @@ class SystemApiTest extends ApiTestSupport {
     }
 
     @Test
+    @DisplayName("资产汇总：无价格/无购买日期的物品不触发 NPE（回归 1.0.1 线上报错）")
+    void assetSummaryWithNullPriceAndDate() throws Exception {
+        // 1. 准备：创建一个既无价格也无购买日期的物品，模拟线上触发空指针的数据形态
+        String token = adminToken();
+        createItem(token, "无估值测试品", ""); // 未传 price/purchaseDate，currentValue 将返回 null
+
+        // 2. 调用资产汇总接口：修复前会因 BigDecimal.add(null) 抛 500，修复后应正常返回
+        MvcResult summary = getJson("/api/assets/summary", token)
+                .andExpect(status().isOk())                              // 断言不再是 500
+                .andExpect(jsonPath("$.code").value("0"))                // 断言业务成功码
+                .andReturn();
+
+        // 3. 断言金额字段存在且为有效数值，空估值被安全归零而非报错
+        //    先赋给明确类型的变量，避免 assertThat 泛型推断产生重载歧义
+        Object totalValue = read(summary, "$.data.totalValue");
+        assertThat(totalValue).isNotNull();
+        assertThat(((Number) totalValue).doubleValue())
+                .isGreaterThanOrEqualTo(0.0);
+        assertThat(((Number) read(summary, "$.data.originalValue")).doubleValue())
+                .isGreaterThanOrEqualTo(0.0);
+        assertThat((Integer) read(summary, "$.data.itemCount")).isGreaterThanOrEqualTo(5);
+    }
+
+    @Test
     @DisplayName("分类字典与配置读写")
     void categoriesAndConfig() throws Exception {
         String token = adminToken();
 
         MvcResult cats = getJson("/api/categories", token)
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.length()").value(8))
+                .andExpect(jsonPath("$.data.length()").value(9))
                 .andReturn();
         List<Map<String, Object>> list = JsonPath.read(body(cats), "$.data");
-        assertThat(list).extracting(m -> m.get("name")).contains("数码产品", "日化");
+        // 断言含新增的"药品"分类（default_years=0 不参与折旧）及原有分类
+        assertThat(list).extracting(m -> m.get("name")).contains("数码产品", "日化", "药品");
+        assertThat(list).filteredOn(m -> "药品".equals(m.get("name")))
+                .extracting(m -> m.get("defaultYears")).containsExactly(0);
 
         getJson("/api/config", token)
                 .andExpect(status().isOk())

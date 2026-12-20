@@ -7,13 +7,13 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
         <relativePath/>
     </parent>
 
     <groupId>io.github.ricewines</groupId>
     <artifactId>inventory-backend</artifactId>
-    <version>1.0.1</version>
+    <version>1.0.2</version>
     <packaging>pom</packaging>
     <name>inventory-backend</name>
     <description>家庭全屋库存管理系统 - Spring Cloud 后端</description>
@@ -52,11 +52,9 @@
     </modules>
 
     <properties>
-        <java.version>17</java.version>
-        <maven.compiler.source>17</maven.compiler.source>
-        <maven.compiler.target>17</maven.compiler.target>
+        <java.version>21</java.version>
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        <spring-cloud.version>2026.0.0</spring-cloud.version>
+        <spring-cloud.version>2026.0.1</spring-cloud.version>
         <jooq.codegen.package>io.github.ricewines.inventory.jooq</jooq.codegen.package>
         <!-- 发布相关插件版本（池老师出品） -->
         <central-publishing-maven-plugin.version>0.12.0</central-publishing-maven-plugin.version>

@@ -29,3 +29,28 @@ export function toNumberOrNull(v: string): number | null {
   const n = Number(s)
   return Number.isFinite(n) ? n : null
 }
+
+/**
+ * 简易计算器：对两个操作数做四则运算，不使用 eval，保证安全。
+ * 运算符支持 + - * / （界面上 × ÷ 会先映射为 * /）。除数为 0 返回 null。
+ */
+export function calcBinary(a: number, op: '+' | '-' | '*' | '/', b: number): number | null {
+  // 非有限数直接返回 null
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return null
+  // 按运算符分支计算
+  if (op === '+') return a + b
+  if (op === '-') return a - b
+  if (op === '*') return a * b
+  // 除法：除数为 0 视为无效
+  if (op === '/') return b === 0 ? null : a / b
+  return null
+}
+
+/** 将计算结果格式化为展示文本：整数不带小数点，小数最多保留 6 位。 */
+export function formatCalcResult(n: number | null): string {
+  if (n === null || !Number.isFinite(n)) return '错误'
+  // 整数直接返回字符串
+  if (Number.isInteger(n)) return String(n)
+  // 小数保留最多 6 位并去掉末尾多余的 0
+  return String(Number(n.toFixed(6)))
+}

@@ -1,5 +1,0 @@
-# Docker 部署 profile（--spring.profiles.active=chixuehuidocker）
-eureka:
-  client:
-    service-url:
-      defaultZone: http://inventory-eureka-peer1:8761/eureka/,http://inventory-eureka-peer2:8761/eureka/,http://inventory-eureka-peer3:8761/eureka/

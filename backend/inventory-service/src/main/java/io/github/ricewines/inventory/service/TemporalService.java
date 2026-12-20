@@ -1,8 +1,10 @@
 package io.github.ricewines.inventory.service;
 
 import io.github.ricewines.inventory.common.AppError;
+import io.github.ricewines.inventory.domain.Entities;
+import io.github.ricewines.inventory.domain.Views;
+import io.github.ricewines.inventory.repository.TemporalRepository;
 import io.github.ricewines.inventory.util.CurrentUser;
-import org.jooq.DSLContext;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -15,14 +17,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicReference;
 
-import static io.github.ricewines.inventory.jooq.tables.AppConfigHistory.APP_CONFIG_HISTORY;
-import static io.github.ricewines.inventory.jooq.tables.ConsumptionSnapshot.CONSUMPTION_SNAPSHOT;
-import static io.github.ricewines.inventory.jooq.tables.ItemHistory.ITEM_HISTORY;
-import static io.github.ricewines.inventory.jooq.tables.LocationHistory.LOCATION_HISTORY;
-import static io.github.ricewines.inventory.jooq.tables.StockTxn.STOCK_TXN;
-import static org.jooq.impl.DSL.coalesce;
-import static org.jooq.impl.DSL.sum;
-
 /**
  * 时态服务：
  * <ul>
@@ -30,18 +24,23 @@ import static org.jooq.impl.DSL.sum;
  *   <li>业务时间维度：按 biz_date 汇总流水，回答“某业务日结束时库存是多少”；</li>
  *   <li>预测快照：按 (item_id, snapshot_date) 保留每日预测结果。</li>
  * </ul>
- * 所有写方法均要求调用方处于事务中（默认 REQUIRED，可加入既有事务），保证“业务写入 + 历史写入”原子。
+ *
+ * 分层约定：所有 jOOQ 由 TemporalRepository 承担，本类只做时点计算与 POJO 组装。
+ * 所有写方法均要求调用方处于事务中，保证“业务写入 + 历史写入”原子。
+ *
+ * @author 池老师
  */
 @Service
 public class TemporalService {
-    private final DSLContext dsl;
+    private final TemporalRepository repo; // 时态数据访问
     /** 单调递增时间戳，避免同一事务内多次写入出现 valid_to == valid_from 或顺序倒挂。 */
     private final AtomicReference<LocalDateTime> lastTs = new AtomicReference<>(LocalDateTime.MIN);
 
-    public TemporalService(DSLContext dsl) {
-        this.dsl = dsl;
+    public TemporalService(TemporalRepository repo) {
+        this.repo = repo;
     }
 
+    /** 生成单调递增的系统时间戳。 */
     public synchronized LocalDateTime nextTs() {
         LocalDateTime now = LocalDateTime.now();
         LocalDateTime last = lastTs.get();
@@ -54,353 +53,164 @@ public class TemporalService {
 
     // ==================== 历史写入 ====================
 
+    /** 记录物品历史版本（以领域实体为数据源）。 */
     @Transactional
-    public void recordItem(io.github.ricewines.inventory.jooq.tables.records.ItemRecord rec, String changeType) {
-        if (rec == null || rec.getId() == null) return;
+    public void recordItem(Entities.Item item, String changeType) {
+        if (item == null || item.id() == null) return;
         LocalDateTime ts = nextTs();
-        dsl.update(ITEM_HISTORY)
-                .set(ITEM_HISTORY.VALID_TO, ts)
-                .where(ITEM_HISTORY.ITEM_ID.eq(rec.getId()))
-                .and(ITEM_HISTORY.VALID_TO.isNull())
-                .execute();
-        dsl.insertInto(ITEM_HISTORY)
-                .set(ITEM_HISTORY.ITEM_ID, rec.getId())
-                .set(ITEM_HISTORY.NAME, rec.getName())
-                .set(ITEM_HISTORY.CATEGORY_ID, rec.getCategoryId())
-                .set(ITEM_HISTORY.BRAND, rec.getBrand())
-                .set(ITEM_HISTORY.MODEL, rec.getModel())
-                .set(ITEM_HISTORY.QTY, rec.getQty())
-                .set(ITEM_HISTORY.UNIT, rec.getUnit())
-                .set(ITEM_HISTORY.LOCATION_CODE, rec.getLocationCode())
-                .set(ITEM_HISTORY.PRICE, rec.getPrice())
-                .set(ITEM_HISTORY.PURCHASE_DATE, rec.getPurchaseDate())
-                .set(ITEM_HISTORY.EXPIRY_DATE, rec.getExpiryDate())
-                .set(ITEM_HISTORY.WARRANTY_DATE, rec.getWarrantyDate())
-                .set(ITEM_HISTORY.USE_YEARS, rec.getUseYears())
-                .set(ITEM_HISTORY.LOW_STOCK, rec.getLowStock())
-                .set(ITEM_HISTORY.TARGET_STOCK, rec.getTargetStock())
-                .set(ITEM_HISTORY.BARCODE, rec.getBarcode())
-                .set(ITEM_HISTORY.PHOTO_PATH, rec.getPhotoPath())
-                .set(ITEM_HISTORY.NOTE, rec.getNote())
-                .set(ITEM_HISTORY.STATUS, rec.getStatus())
-                .set(ITEM_HISTORY.VALID_FROM, ts)
-                .set(ITEM_HISTORY.VALID_TO, (LocalDateTime) null)
-                .set(ITEM_HISTORY.CHANGE_TYPE, changeType)
-                .set(ITEM_HISTORY.CHANGED_BY, CurrentUser.name())
-                .execute();
+        repo.closeItemHistory(item.id(), ts);
+        repo.insertItemHistory(item, ts, changeType, CurrentUser.name());
     }
 
+    /** 记录位置历史版本。 */
     @Transactional
-    public void recordLocation(io.github.ricewines.inventory.jooq.tables.records.LocationRecord rec, String changeType) {
-        if (rec == null || rec.getId() == null) return;
+    public void recordLocation(Entities.Location loc, String changeType) {
+        if (loc == null || loc.id() == null) return;
         LocalDateTime ts = nextTs();
-        dsl.update(LOCATION_HISTORY)
-                .set(LOCATION_HISTORY.VALID_TO, ts)
-                .where(LOCATION_HISTORY.LOCATION_ID.eq(rec.getId()))
-                .and(LOCATION_HISTORY.VALID_TO.isNull())
-                .execute();
-        dsl.insertInto(LOCATION_HISTORY)
-                .set(LOCATION_HISTORY.LOCATION_ID, rec.getId())
-                .set(LOCATION_HISTORY.CODE, rec.getCode())
-                .set(LOCATION_HISTORY.NAME, rec.getName())
-                .set(LOCATION_HISTORY.LEVEL, rec.getLevel())
-                .set(LOCATION_HISTORY.PARENT_ID, rec.getParentId())
-                .set(LOCATION_HISTORY.SORT_ORDER, rec.getSortOrder())
-                .set(LOCATION_HISTORY.VALID_FROM, ts)
-                .set(LOCATION_HISTORY.VALID_TO, (LocalDateTime) null)
-                .set(LOCATION_HISTORY.CHANGE_TYPE, changeType)
-                .set(LOCATION_HISTORY.CHANGED_BY, CurrentUser.name())
-                .execute();
+        repo.closeLocationHistory(loc.id(), ts);
+        repo.insertLocationHistory(loc, ts, changeType, CurrentUser.name());
     }
 
+    /** 记录配置历史版本。 */
     @Transactional
     public void recordConfig(String key, String value, String description, String changeType) {
         if (key == null) return;
         LocalDateTime ts = nextTs();
-        dsl.update(APP_CONFIG_HISTORY)
-                .set(APP_CONFIG_HISTORY.VALID_TO, ts)
-                .where(APP_CONFIG_HISTORY.CONFIG_KEY.eq(key))
-                .and(APP_CONFIG_HISTORY.VALID_TO.isNull())
-                .execute();
-        dsl.insertInto(APP_CONFIG_HISTORY)
-                .set(APP_CONFIG_HISTORY.CONFIG_KEY, key)
-                .set(APP_CONFIG_HISTORY.VALUE, value == null ? "" : value)
-                .set(APP_CONFIG_HISTORY.DESCRIPTION, description)
-                .set(APP_CONFIG_HISTORY.VALID_FROM, ts)
-                .set(APP_CONFIG_HISTORY.VALID_TO, (LocalDateTime) null)
-                .set(APP_CONFIG_HISTORY.CHANGE_TYPE, changeType)
-                .set(APP_CONFIG_HISTORY.CHANGED_BY, CurrentUser.name())
-                .execute();
+        repo.closeConfigHistory(key, ts);
+        repo.insertConfigHistory(key, value, description, ts, changeType, CurrentUser.name());
     }
 
-    /** 每日预测快照：同一物品同一业务日仅保留一条最新结果。 */
+    /** 保存每日预测快照（数据源为 ForecastView POJO）。 */
     @Transactional
-    public void saveConsumptionSnapshot(Long itemId, Map<String, Object> fc, int alertDays) {
-        LocalDate today = LocalDate.now();
-        int sampleCount = intOf(fc.get("sampleCount"));
-        BigDecimal totalConsumed = decOf(fc.get("totalConsumed"));
-        int windowDays = intOf(fc.get("windowDays"));
-        BigDecimal dailyRate = decOf(fc.get("dailyRate"));
-        Integer daysLeft = fc.get("daysLeft") == null ? null : intOf(fc.get("daysLeft"));
-        LocalDate emptyDate = dateOf(fc.get("predictedEmptyDate"));
-        String status = fc.get("status") == null ? "idle" : fc.get("status").toString();
-        String reason = fc.get("reason") == null ? null : fc.get("reason").toString();
-        LocalDateTime now = LocalDateTime.now();
+    public void saveConsumptionSnapshot(Long itemId, Views.ForecastView fc, int alertDays) {
+        repo.saveSnapshot(itemId, LocalDate.now(), fc, alertDays, LocalDateTime.now());
+    }
 
-        boolean exists = dsl.fetchCount(CONSUMPTION_SNAPSHOT,
-                CONSUMPTION_SNAPSHOT.ITEM_ID.eq(itemId)
-                        .and(CONSUMPTION_SNAPSHOT.SNAPSHOT_DATE.eq(today))) > 0;
-        if (exists) {
-            dsl.update(CONSUMPTION_SNAPSHOT)
-                    .set(CONSUMPTION_SNAPSHOT.SAMPLE_COUNT, sampleCount)
-                    .set(CONSUMPTION_SNAPSHOT.TOTAL_CONSUMED, totalConsumed)
-                    .set(CONSUMPTION_SNAPSHOT.WINDOW_DAYS, windowDays)
-                    .set(CONSUMPTION_SNAPSHOT.DAILY_RATE, dailyRate)
-                    .set(CONSUMPTION_SNAPSHOT.DAYS_LEFT, daysLeft)
-                    .set(CONSUMPTION_SNAPSHOT.PREDICTED_EMPTY_DATE, emptyDate)
-                    .set(CONSUMPTION_SNAPSHOT.ALERT_DAYS, alertDays)
-                    .set(CONSUMPTION_SNAPSHOT.STATUS, status)
-                    .set(CONSUMPTION_SNAPSHOT.REASON, reason)
-                    .set(CONSUMPTION_SNAPSHOT.COMPUTED_AT, now)
-                    .where(CONSUMPTION_SNAPSHOT.ITEM_ID.eq(itemId))
-                    .and(CONSUMPTION_SNAPSHOT.SNAPSHOT_DATE.eq(today))
-                    .execute();
-        } else {
-            dsl.insertInto(CONSUMPTION_SNAPSHOT)
-                    .set(CONSUMPTION_SNAPSHOT.ITEM_ID, itemId)
-                    .set(CONSUMPTION_SNAPSHOT.SNAPSHOT_DATE, today)
-                    .set(CONSUMPTION_SNAPSHOT.SAMPLE_COUNT, sampleCount)
-                    .set(CONSUMPTION_SNAPSHOT.TOTAL_CONSUMED, totalConsumed)
-                    .set(CONSUMPTION_SNAPSHOT.WINDOW_DAYS, windowDays)
-                    .set(CONSUMPTION_SNAPSHOT.DAILY_RATE, dailyRate)
-                    .set(CONSUMPTION_SNAPSHOT.DAYS_LEFT, daysLeft)
-                    .set(CONSUMPTION_SNAPSHOT.PREDICTED_EMPTY_DATE, emptyDate)
-                    .set(CONSUMPTION_SNAPSHOT.ALERT_DAYS, alertDays)
-                    .set(CONSUMPTION_SNAPSHOT.STATUS, status)
-                    .set(CONSUMPTION_SNAPSHOT.REASON, reason)
-                    .set(CONSUMPTION_SNAPSHOT.COMPUTED_AT, now)
-                    .execute();
-        }
+    /** 查询位置历史编码（含前缀），供编号生成避免回收。 */
+    public List<String> locationHistoryCodesLike(String prefix) {
+        return repo.locationHistoryCodesLike(prefix);
     }
 
     // ==================== 历史查询 ====================
 
-    public List<Map<String, Object>> itemHistory(Long itemId) {
-        return dsl.selectFrom(ITEM_HISTORY)
-                .where(ITEM_HISTORY.ITEM_ID.eq(itemId))
-                .orderBy(ITEM_HISTORY.VALID_FROM.asc(), ITEM_HISTORY.HISTORY_ID.asc())
-                .fetch().stream().map(this::itemHistoryRow).toList();
+    /** 查询某物品全部历史版本。 */
+    public List<Views.ItemHistoryView> itemHistory(Long itemId) {
+        return repo.itemHistory(itemId).stream().map(this::toHistoryView).toList();
     }
 
-    /** 物品在某业务日结束时的版本与库存（库存按 biz_date <= asOf 的流水汇总）。 */
-    public Map<String, Object> itemAsOf(Long itemId, LocalDate asOf) {
+    /** 物品在某业务日结束时的版本与库存。 */
+    public Views.ItemAsOfView itemAsOf(Long itemId, LocalDate asOf) {
         LocalDateTime ts = endOfDay(asOf);
-        var rec = dsl.selectFrom(ITEM_HISTORY)
-                .where(ITEM_HISTORY.ITEM_ID.eq(itemId))
-                .and(ITEM_HISTORY.VALID_FROM.le(ts))
-                .and(ITEM_HISTORY.VALID_TO.isNull().or(ITEM_HISTORY.VALID_TO.gt(ts)))
-                .and(ITEM_HISTORY.CHANGE_TYPE.ne("DELETE"))
-                .orderBy(ITEM_HISTORY.VALID_FROM.desc())
-                .limit(1).fetchOne();
+        var rec = repo.itemVersionAt(itemId, ts);
         if (rec == null) {
             throw AppError.of("E2000", "物品在该时点不存在或尚未建档: " + itemId + " @ " + asOf);
         }
-        Map<String, Object> out = itemHistoryRow(rec);
-        out.put("asOf", asOf.toString());
-        out.put("qtyAsOf", qtyAsOf(itemId, asOf));
-        return out;
+        return toAsOfView(rec, asOf, repo.qtyAsOf(itemId, asOf));
     }
 
     /** 某业务日结束时的全部在册物品及其当日库存。 */
-    public List<Map<String, Object>> itemsAsOf(LocalDate asOf) {
+    public List<Views.ItemAsOfView> itemsAsOf(LocalDate asOf) {
         LocalDateTime ts = endOfDay(asOf);
-        var rows = dsl.selectFrom(ITEM_HISTORY)
-                .where(ITEM_HISTORY.VALID_FROM.le(ts))
-                .and(ITEM_HISTORY.VALID_TO.isNull().or(ITEM_HISTORY.VALID_TO.gt(ts)))
-                .and(ITEM_HISTORY.CHANGE_TYPE.ne("DELETE"))
-                .orderBy(ITEM_HISTORY.ITEM_ID.asc())
-                .fetch();
-        Map<Long, BigDecimal> sums = qtySumsAsOf(asOf);
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (var r : rows) {
-            Map<String, Object> m = itemHistoryRow(r);
-            m.put("asOf", asOf.toString());
-            m.put("qtyAsOf", sums.getOrDefault(r.getItemId(), BigDecimal.ZERO));
-            out.add(m);
-        }
-        return out;
+        var rows = repo.itemVersionsAt(ts);
+        Map<Long, BigDecimal> sums = repo.qtySumsAsOf(asOf);
+        return rows.stream()
+                .map(r -> toAsOfView(r, asOf, sums.getOrDefault(r.itemId(), BigDecimal.ZERO)))
+                .toList();
     }
 
-    public BigDecimal qtyAsOf(Long itemId, LocalDate asOf) {
-        BigDecimal sum = dsl.select(coalesce(sum(STOCK_TXN.QTY_DELTA), BigDecimal.ZERO))
-                .from(STOCK_TXN)
-                .where(STOCK_TXN.ITEM_ID.eq(itemId))
-                .and(STOCK_TXN.BIZ_DATE.le(asOf))
-                .fetchOne(0, BigDecimal.class);
-        return sum == null ? BigDecimal.ZERO : sum;
-    }
-
-    private Map<Long, BigDecimal> qtySumsAsOf(LocalDate asOf) {
-        Map<Long, BigDecimal> sums = new LinkedHashMap<>();
-        dsl.select(STOCK_TXN.ITEM_ID, sum(STOCK_TXN.QTY_DELTA))
-                .from(STOCK_TXN)
-                .where(STOCK_TXN.BIZ_DATE.le(asOf))
-                .groupBy(STOCK_TXN.ITEM_ID)
-                .fetch()
-                .forEach(r -> sums.put(r.value1(), r.value2() == null ? BigDecimal.ZERO : r.value2()));
-        return sums;
-    }
-
-    public List<Map<String, Object>> locationTreeAsOf(LocalDate asOf) {
+    /** 某业务日结束时的位置树。 */
+    public List<Views.LocationNodeView> locationTreeAsOf(LocalDate asOf) {
         LocalDateTime ts = endOfDay(asOf);
-        var rows = dsl.selectFrom(LOCATION_HISTORY)
-                .where(LOCATION_HISTORY.VALID_FROM.le(ts))
-                .and(LOCATION_HISTORY.VALID_TO.isNull().or(LOCATION_HISTORY.VALID_TO.gt(ts)))
-                .and(LOCATION_HISTORY.CHANGE_TYPE.ne("DELETE"))
-                .orderBy(LOCATION_HISTORY.CODE.asc())
-                .fetch();
-        Map<String, List<Map<String, Object>>> children = new LinkedHashMap<>();
+        var rows = repo.locationVersionsAt(ts);
+        // 1. 按父编码分组
+        Map<String, List<Views.LocationNodeView>> children = new LinkedHashMap<>();
         for (var r : rows) {
-            Map<String, Object> node = new LinkedHashMap<>();
-            node.put("id", r.getLocationId());
-            node.put("code", r.getCode());
-            node.put("name", r.getName());
-            node.put("level", r.getLevel());
-            node.put("parentId", r.getParentId());
-            node.put("sortOrder", r.getSortOrder());
-            children.computeIfAbsent(parentCodeOf(r.getCode()), k -> new ArrayList<>()).add(node);
+            var node = new Views.LocationNodeView(
+                    r.locationId(), r.code(), r.name(), r.level(),
+                    r.parentId(), r.sortOrder(), List.of(), null);
+            children.computeIfAbsent(parentCodeOf(r.code()), k -> new ArrayList<>()).add(node);
         }
+        // 2. 递归组装树
         return buildTree("", children);
     }
 
+    /** 某业务日结束时的配置字典。 */
     public Map<String, String> configAsOf(LocalDate asOf) {
-        LocalDateTime ts = endOfDay(asOf);
-        Map<String, String> out = new LinkedHashMap<>();
-        dsl.selectFrom(APP_CONFIG_HISTORY)
-                .where(APP_CONFIG_HISTORY.VALID_FROM.le(ts))
-                .and(APP_CONFIG_HISTORY.VALID_TO.isNull().or(APP_CONFIG_HISTORY.VALID_TO.gt(ts)))
-                .and(APP_CONFIG_HISTORY.CHANGE_TYPE.ne("DELETE"))
-                .orderBy(APP_CONFIG_HISTORY.CONFIG_KEY.asc())
-                .fetch()
-                .forEach(r -> out.put(r.getConfigKey(), r.getValue()));
-        return out;
+        return repo.configAsOf(endOfDay(asOf));
     }
 
-    public List<Map<String, Object>> configHistory(String key) {
-        List<Map<String, Object>> out = new ArrayList<>();
-        dsl.selectFrom(APP_CONFIG_HISTORY)
-                .where(APP_CONFIG_HISTORY.CONFIG_KEY.eq(key))
-                .orderBy(APP_CONFIG_HISTORY.VALID_FROM.asc(), APP_CONFIG_HISTORY.HISTORY_ID.asc())
-                .fetch()
-                .forEach(r -> {
-                    Map<String, Object> m = new LinkedHashMap<>();
-                    m.put("historyId", r.getHistoryId());
-                    m.put("key", r.getConfigKey());
-                    m.put("value", r.getValue());
-                    m.put("description", r.getDescription());
-                    m.put("changeType", r.getChangeType());
-                    m.put("changedBy", r.getChangedBy());
-                    m.put("validFrom", str(r.getValidFrom()));
-                    m.put("validTo", str(r.getValidTo()));
-                    out.add(m);
-                });
-        return out;
+    /** 查询某配置的全部历史版本。 */
+    public List<Views.ConfigHistoryView> configHistory(String key) {
+        return repo.configHistory(key).stream()
+                .map(r -> new Views.ConfigHistoryView(
+                        r.historyId(), r.configKey(), r.value(), r.description(),
+                        r.changeType(), r.changedBy(), str(r.validFrom()), str(r.validTo())))
+                .toList();
     }
 
-    public List<Map<String, Object>> consumptionSnapshots(Long itemId, LocalDate from, LocalDate to) {
-        var q = dsl.selectFrom(CONSUMPTION_SNAPSHOT).where(CONSUMPTION_SNAPSHOT.ITEM_ID.eq(itemId));
-        if (from != null) q = q.and(CONSUMPTION_SNAPSHOT.SNAPSHOT_DATE.ge(from));
-        if (to != null) q = q.and(CONSUMPTION_SNAPSHOT.SNAPSHOT_DATE.le(to));
-        List<Map<String, Object>> out = new ArrayList<>();
-        q.orderBy(CONSUMPTION_SNAPSHOT.SNAPSHOT_DATE.asc()).fetch().forEach(r -> {
-            Map<String, Object> m = new LinkedHashMap<>();
-            m.put("id", r.getId());
-            m.put("itemId", r.getItemId());
-            m.put("snapshotDate", r.getSnapshotDate() == null ? null : r.getSnapshotDate().toString());
-            m.put("sampleCount", r.getSampleCount());
-            m.put("totalConsumed", r.getTotalConsumed());
-            m.put("windowDays", r.getWindowDays());
-            m.put("dailyRate", r.getDailyRate());
-            m.put("daysLeft", r.getDaysLeft());
-            m.put("predictedEmptyDate", r.getPredictedEmptyDate() == null ? null : r.getPredictedEmptyDate().toString());
-            m.put("alertDays", r.getAlertDays());
-            m.put("status", r.getStatus());
-            m.put("reason", r.getReason());
-            m.put("computedAt", str(r.getComputedAt()));
-            out.add(m);
-        });
-        return out;
+    /** 查询预测快照。 */
+    public List<Views.ConsumptionSnapshotView> consumptionSnapshots(
+            Long itemId, LocalDate from, LocalDate to) {
+        return repo.snapshots(itemId, from, to).stream()
+                .map(r -> new Views.ConsumptionSnapshotView(
+                        r.id(), r.itemId(), str(r.snapshotDate()), r.sampleCount(),
+                        r.totalConsumed(), r.windowDays(), r.dailyRate(), r.daysLeft(),
+                        str(r.predictedEmptyDate()), r.alertDays(), r.status(), r.reason(),
+                        str(r.computedAt())))
+                .toList();
     }
 
     // ==================== 内部工具 ====================
 
-    private Map<String, Object> itemHistoryRow(io.github.ricewines.inventory.jooq.tables.records.ItemHistoryRecord r) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("historyId", r.getHistoryId());
-        m.put("itemId", r.getItemId());
-        m.put("changeType", r.getChangeType());
-        m.put("changedBy", r.getChangedBy());
-        m.put("validFrom", str(r.getValidFrom()));
-        m.put("validTo", str(r.getValidTo()));
-        Map<String, Object> snap = new LinkedHashMap<>();
-        snap.put("name", r.getName());
-        snap.put("categoryId", r.getCategoryId());
-        snap.put("brand", r.getBrand());
-        snap.put("model", r.getModel());
-        snap.put("qty", r.getQty());
-        snap.put("unit", r.getUnit());
-        snap.put("locationCode", r.getLocationCode());
-        snap.put("price", r.getPrice());
-        snap.put("purchaseDate", r.getPurchaseDate() == null ? null : r.getPurchaseDate().toString());
-        snap.put("expiryDate", r.getExpiryDate() == null ? null : r.getExpiryDate().toString());
-        snap.put("warrantyDate", r.getWarrantyDate() == null ? null : r.getWarrantyDate().toString());
-        snap.put("useYears", r.getUseYears());
-        snap.put("lowStock", r.getLowStock());
-        snap.put("targetStock", r.getTargetStock());
-        snap.put("barcode", r.getBarcode());
-        snap.put("note", r.getNote());
-        snap.put("status", r.getStatus());
-        m.put("snapshot", snap);
-        return m;
+    /** 物品历史实体 → 历史视图（含快照子对象）。 */
+    private Views.ItemHistoryView toHistoryView(Entities.ItemHistory r) {
+        return new Views.ItemHistoryView(
+                r.historyId(), r.itemId(), r.changeType(), r.changedBy(),
+                str(r.validFrom()), str(r.validTo()), toSnapshot(r));
     }
 
-    private static LocalDateTime endOfDay(LocalDate date) {
-        if (date == null) throw AppError.of("E1000", "时点日期不能为空");
-        return date.atTime(23, 59, 59, 999_999_000);
+    /** 物品历史实体 → 时点视图（含时点库存）。 */
+    private Views.ItemAsOfView toAsOfView(Entities.ItemHistory r, LocalDate asOf, BigDecimal qtyAsOf) {
+        return new Views.ItemAsOfView(
+                r.historyId(), r.itemId(), r.changeType(), r.changedBy(),
+                str(r.validFrom()), str(r.validTo()), toSnapshot(r), asOf.toString(), qtyAsOf);
     }
 
+    /** 物品历史实体 → 字段快照视图。 */
+    private Views.ItemSnapshotView toSnapshot(Entities.ItemHistory r) {
+        return new Views.ItemSnapshotView(
+                r.name(), r.categoryId(), r.brand(), r.model(), r.qty(), r.unit(),
+                r.locationCode(), r.price(), str(r.purchaseDate()), str(r.expiryDate()),
+                str(r.warrantyDate()), r.useYears(), r.lowStock(), r.targetStock(),
+                r.barcode(), r.note(), r.status());
+    }
+
+    /** 递归构建位置树。 */
+    private static List<Views.LocationNodeView> buildTree(
+            String parentCode, Map<String, List<Views.LocationNodeView>> children) {
+        var nodes = children.getOrDefault(parentCode, List.of());
+        var result = new ArrayList<Views.LocationNodeView>();
+        for (var n : nodes) {
+            var sub = buildTree(n.code(), children);
+            result.add(new Views.LocationNodeView(n.id(), n.code(), n.name(), n.level(),
+                    n.parentId(), n.sortOrder(), sub, null));
+        }
+        return result;
+    }
+
+    /** 取编码父级前缀。 */
     private static String parentCodeOf(String code) {
         int idx = code.lastIndexOf('.');
         return idx < 0 ? "" : code.substring(0, idx);
     }
 
-    private static List<Map<String, Object>> buildTree(String parentCode, Map<String, List<Map<String, Object>>> children) {
-        List<Map<String, Object>> nodes = children.getOrDefault(parentCode, List.of());
-        for (var n : nodes) {
-            String code = (String) n.get("code");
-            n.put("children", buildTree(code, children));
-        }
-        return nodes;
+    /** 业务日终点时刻（当天最后一纳秒）。 */
+    private static LocalDateTime endOfDay(LocalDate date) {
+        if (date == null) throw AppError.of("E1000", "时点日期不能为空");
+        return date.atTime(23, 59, 59, 999_999_000);
     }
 
-    private static int intOf(Object o) {
-        if (o == null) return 0;
-        if (o instanceof Number n) return n.intValue();
-        return Integer.parseInt(o.toString());
-    }
-
-    private static BigDecimal decOf(Object o) {
-        if (o == null) return BigDecimal.ZERO;
-        if (o instanceof BigDecimal b) return b;
-        return new BigDecimal(o.toString());
-    }
-
-    private static LocalDate dateOf(Object o) {
-        if (o == null) return null;
-        String s = o.toString();
-        return s.isBlank() ? null : LocalDate.parse(s);
-    }
-
+    /** 对象转字符串（null 返回 null）。 */
     private static String str(Object o) {
         return o == null ? null : o.toString();
     }

@@ -61,27 +61,27 @@
       <div class="form-grid">
         <div>
           <label class="field-label">临期阈值（天）</label>
-          <van-field v-model="cfgForm.expiry_warn_days" type="number" />
+          <van-field v-model="cfgForm.expiry_warn_days" type="number" name="cfg-form-expiry-warn-days" id="cfg-form-expiry-warn-days" autocomplete="off" />
         </div>
         <div>
           <label class="field-label">紧急阈值（天）</label>
-          <van-field v-model="cfgForm.expiry_urgent_days" type="number" />
+          <van-field v-model="cfgForm.expiry_urgent_days" type="number" name="cfg-form-expiry-urgent-days" id="cfg-form-expiry-urgent-days" autocomplete="off" />
         </div>
         <div>
           <label class="field-label">消耗预测提前量 L（天）</label>
-          <van-field v-model="cfgForm.consumption_alert_days" type="number" />
+          <van-field v-model="cfgForm.consumption_alert_days" type="number" name="cfg-form-consumption-alert-days" id="cfg-form-consumption-alert-days" autocomplete="off" />
         </div>
         <div>
           <label class="field-label">消耗统计窗口 W（天）</label>
-          <van-field v-model="cfgForm.consumption_window_days" type="number" />
+          <van-field v-model="cfgForm.consumption_window_days" type="number" name="cfg-form-consumption-window-days" id="cfg-form-consumption-window-days" autocomplete="off" />
         </div>
         <div>
           <label class="field-label">巡检周期 T_scan（天，须 ≤ L/2）</label>
-          <van-field v-model="cfgForm.scan_interval_days" type="number" />
+          <van-field v-model="cfgForm.scan_interval_days" type="number" name="cfg-form-scan-interval-days" id="cfg-form-scan-interval-days" autocomplete="off" />
         </div>
         <div>
           <label class="field-label">最小样本数 N_min</label>
-          <van-field v-model="cfgForm.consumption_min_samples" type="number" />
+          <van-field v-model="cfgForm.consumption_min_samples" type="number" name="cfg-form-consumption-min-samples" id="cfg-form-consumption-min-samples" autocomplete="off" />
         </div>
       </div>
     </div>
@@ -92,7 +92,7 @@
       <div class="form-grid">
         <div>
           <label class="field-label">反馈类型</label>
-          <select v-model="fb.category" class="select">
+          <select v-model="fb.category" class="select" name="fb-category" id="fb-category" autocomplete="off">
             <option value="bug">问题反馈</option>
             <option value="feature">功能建议</option>
             <option value="other">其他</option>
@@ -100,11 +100,11 @@
         </div>
         <div>
           <label class="field-label">联系方式（选填）</label>
-          <van-field v-model="fb.contact" placeholder="手机号 / 微信" />
+          <van-field v-model="fb.contact" placeholder="手机号 / 微信" name="fb-contact" id="fb-contact" autocomplete="off" />
         </div>
         <div class="full">
           <label class="field-label">反馈内容</label>
-          <van-field v-model="fb.content" type="textarea" rows="3" placeholder="描述遇到的问题或希望新增的功能" />
+          <van-field v-model="fb.content" type="textarea" rows="3" placeholder="描述遇到的问题或希望新增的功能" name="fb-content" id="fb-content" autocomplete="off" />
         </div>
       </div>
       <div class="row" style="justify-content: flex-end; margin-top: 12px">
@@ -129,7 +129,7 @@
         <van-button size="small" plain type="primary" @click="exportBackup">导出 JSON</van-button>
         <label class="upload-btn">
           导入合并
-          <input type="file" accept="application/json,.json" hidden @change="onImportFile" />
+          <input type="file" accept="application/json,.json" hidden @change="onImportFile" name="import-file" id="import-file" autocomplete="off" />
         </label>
       </div>
       <div class="muted" style="margin-top: 8px">导出包含位置树、物品与库存流水；导入按位置编码/物品信息合并。</div>

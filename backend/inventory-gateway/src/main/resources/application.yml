@@ -1,5 +1,13 @@
+# ================================================================
+# API 网关配置（单文件 + 多文档 profile）
+#   第一段（默认）：本地调试 —— 单机 Eureka 5102、网关 5100
+#   第二段（chixuehuidocker）：Docker 部署 —— 集群 Eureka（仅覆盖注册中心地址）
+#   原 application-chixuehuidocker.yml 已合并进本文件。
+# 池老师出品
+# ================================================================
 server:
-  port: 8080
+  # 本地运行环境端口（5100~5199 段）；Docker 部署由 chixuehuidocker 段覆盖为容器内 8080
+  port: 5100
 
 spring:
   application:
@@ -32,8 +40,8 @@ spring:
 eureka:
   client:
     service-url:
-      # 本地调试：Eureka 单机模式（Docker 部署用 chixuehuidocker profile，见 application-chixuehuidocker.yml）
-      defaultZone: http://localhost:8761/eureka/
+      # 本地调试：Eureka 单机模式（localhost:5102，Docker 部署由下方 chixuehuidocker 段覆盖为集群）
+      defaultZone: http://localhost:5102/eureka/
     registry-fetch-interval-seconds: 5
 
 management:
@@ -41,3 +49,21 @@ management:
     web:
       exposure:
         include: health,info,gateway
+
+---
+# ================================================================
+# Docker 部署 profile（--spring.profiles.active=chixuehuidocker）
+# ================================================================
+server:
+  # Docker 容器内端口保持 8080，与 docker-compose 的 6081:8080 及 nginx upstream 一致
+  port: 8080
+
+spring:
+  config:
+    activate:
+      on-profile: chixuehuidocker
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://inventory-eureka-peer1:8761/eureka/,http://inventory-eureka-peer2:8761/eureka/,http://inventory-eureka-peer3:8761/eureka/

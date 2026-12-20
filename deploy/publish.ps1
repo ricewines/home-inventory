@@ -152,14 +152,11 @@ $artifacts = @(
 )
 
 # ---------- 4. 构建前端 ----------
-Write-Step '构建前端（npm ci + npm run build）'
+Write-Step '构建前端（npm install + npm run build）'
 Push-Location (Join-Path $src 'frontend')
 try {
-  if (Test-Path 'package-lock.json') {
-    & $npm 'ci' '--prefer-offline' '--no-audit' '--no-fund'
-  } else {
-    & $npm 'install' '--prefer-offline' '--no-audit' '--no-fund'
-  }
+  # package-lock.json 不入库，统一用 npm install 安装依赖
+  & $npm 'install' '--prefer-offline' '--no-audit' '--no-fund'
   if ($LASTEXITCODE -ne 0) { throw '前端依赖安装失败' }
   & $npm 'run' 'build'
   if ($LASTEXITCODE -ne 0) { throw '前端构建失败' }

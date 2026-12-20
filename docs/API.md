@@ -410,7 +410,7 @@ interface NotificationResult {
 
 ## 5. REST API 映射（已实现契约）
 
-> 网关统一前缀 `/api`，业务服务端口 9091，网关端口 8080。本地调试时注册中心为 Eureka 单机（8761），客户端 `defaultZone` 指向 `http://localhost:8761/eureka/`；Docker 部署时激活 `chixuehuidocker` profile，注册中心为 3 节点集群（peer1 8761 / peer2 8762 / peer3 8763），客户端 `defaultZone` 列出三个 peer，经 Nginx 6080 统一入口访问。前端 Vite dev 通过 proxy 指向网关；服务通过 Eureka 注册以 `lb://inventory-service` 路由，端口变化无需改网关配置。
+> 网关统一前缀 `/api`；本地运行环境端口统一在 5100~5199：业务服务 5101、网关 5100、Eureka 单机 5102（本地三节点模拟脚本用 5110/5111/5112），客户端 `defaultZone` 指向 `http://localhost:5102/eureka/`；Docker 部署时激活 `chixuehuidocker` profile，容器内端口保持业务服务 9091、网关 8080、注册中心为 3 节点集群（peer1 容器 8761 / 宿主机 8761、peer2 宿主机 8762 / peer3 宿主机 8763），客户端 `defaultZone` 列出三个 peer，经 Nginx 5080 统一入口访问。前端 Vite dev 通过 proxy 指向网关；服务通过 Eureka 注册以 `lb://inventory-service` 路由，端口变化无需改网关配置。
 > 网关基于 Spring Cloud Gateway 5.1（`spring-cloud-starter-gateway-server-webflux`），配置前缀 `spring.cloud.gateway.server.webflux.*`；路由断言 `Path=/api/**`，开启服务发现路由与全局 CORS。
 
 | 方法 | 路径 | 说明 | 对应 Service |
