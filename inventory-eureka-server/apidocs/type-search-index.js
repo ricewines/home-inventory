@@ -1,1 +1,1 @@
-typeSearchIndex = [{"l":"All Classes and Interfaces","u":"allclasses-index.html"},{"p":"io.github.ricewines.inventory.eureka","l":"EurekaServerApplication"}];updateSearchResults();
+typeSearchIndex = [{"l":"All Classes and Interfaces","u":"allclasses-index.html"},{"p":"io.github.ricewines.inventory.eureka","l":"InventoryEurekaServerApplication"}];updateSearchResults();

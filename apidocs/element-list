@@ -9,5 +9,6 @@ io.github.ricewines.inventory.jooq
 io.github.ricewines.inventory.jooq.tables
 io.github.ricewines.inventory.jooq.tables.pojos
 io.github.ricewines.inventory.jooq.tables.records
+io.github.ricewines.inventory.repository
 io.github.ricewines.inventory.service
 io.github.ricewines.inventory.util

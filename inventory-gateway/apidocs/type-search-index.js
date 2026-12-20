@@ -1,1 +1,1 @@
-typeSearchIndex = [{"l":"All Classes and Interfaces","u":"allclasses-index.html"},{"p":"io.github.ricewines.inventory.gateway","l":"GatewayApplication"}];updateSearchResults();
+typeSearchIndex = [{"l":"All Classes and Interfaces","u":"allclasses-index.html"},{"p":"io.github.ricewines.inventory.gateway","l":"InventoryGatewayApplication"}];updateSearchResults();
