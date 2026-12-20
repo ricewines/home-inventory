@@ -1,13 +1,16 @@
 package io.github.ricewines.inventory.service;
 
 import io.github.ricewines.inventory.common.AppError;
+import io.github.ricewines.inventory.domain.Entities;
 import io.github.ricewines.inventory.domain.ForecastMath;
-import org.jooq.DSLContext;
+import io.github.ricewines.inventory.domain.Views;
+import io.github.ricewines.inventory.repository.ConsumptionRepository;
+import io.github.ricewines.inventory.repository.ItemRepository;
+import io.github.ricewines.inventory.repository.ReminderRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.temporal.ChronoUnit;
@@ -16,82 +19,87 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import static io.github.ricewines.inventory.jooq.tables.ConsumptionProfile.CONSUMPTION_PROFILE;
-import static io.github.ricewines.inventory.jooq.tables.Item.ITEM;
-import static io.github.ricewines.inventory.jooq.tables.Reminder.REMINDER;
-import static io.github.ricewines.inventory.jooq.tables.StockTxn.STOCK_TXN;
-
 /**
  * 消耗预测服务（FR-J）：
  * R = 窗口内出库总量 / 窗口天数；D_left = floor(qty / R)；
  * 触发条件 = 样本数 >= N_min 且 R > 0 且 D_left <= L。
- * 口径与 v_consumption_forecast 视图一致。
+ *
+ * 分层约定：jOOQ 访问由 ConsumptionRepository / ItemRepository / ReminderRepository 承担，
+ * 计算中间结果统一用 ForecastView POJO，不再使用 Map。
+ *
+ * @author 池老师
  */
 @Service
 public class ConsumptionService {
-    private final DSLContext dsl;
-    private final ConfigService cfg;
-    private final TemporalService temporal;
+    private final ItemRepository items;           // 物品数据访问
+    private final ConsumptionRepository consumption; // 消耗画像数据访问
+    private final ReminderRepository reminders;   // 提醒数据访问
+    private final ConfigService cfg;              // 口径配置
+    private final TemporalService temporal;       // 预测快照
 
-    public ConsumptionService(DSLContext dsl, ConfigService cfg, TemporalService temporal) {
-        this.dsl = dsl;
+    public ConsumptionService(ItemRepository items, ConsumptionRepository consumption,
+                              ReminderRepository reminders, ConfigService cfg,
+                              TemporalService temporal) {
+        this.items = items;
+        this.consumption = consumption;
+        this.reminders = reminders;
         this.cfg = cfg;
         this.temporal = temporal;
     }
 
     /** 单品实时预测（不写缓存）。 */
-    public Map<String, Object> forecast(Long itemId) {
-        var item = dsl.selectFrom(ITEM).where(ITEM.ID.eq(itemId)).fetchOne();
-        if (item == null) throw AppError.of("E2000", "物品不存在: " + itemId);
+    public Views.ForecastView forecast(Long itemId) {
+        var item = items.findById(itemId)
+                .orElseThrow(() -> AppError.of("E2000", "物品不存在: " + itemId));
         return compute(item, currentAlertDays(itemId));
     }
 
     /** 采购预测看板：全部 active 物品按预计耗尽日升序。 */
-    public List<Map<String, Object>> forecastBoard() {
-        var items = dsl.selectFrom(ITEM).where(ITEM.STATUS.eq("active")).fetch();
-        List<Map<String, Object>> out = new ArrayList<>();
-        for (var it : items) {
-            out.add(compute(it, currentAlertDays(it.getId())));
-        }
+    public List<Views.ForecastView> forecastBoard() {
+        // 1. 逐物品计算预测
+        List<Views.ForecastView> out = items.findActive().stream()
+                .map(it -> compute(it, currentAlertDays(it.id())))
+                .collect(java.util.stream.Collectors.toCollection(ArrayList::new));
+        // 2. 按预计耗尽日升序，null 排末尾（与原 Map 排序口径一致）
         out.sort((a, b) -> {
-            Object da = a.get("predictedEmptyDate");
-            Object db = b.get("predictedEmptyDate");
+            String da = a.predictedEmptyDate();
+            String db = b.predictedEmptyDate();
             if (da == null && db == null) return 0;
             if (da == null) return 1;
             if (db == null) return -1;
-            return da.toString().compareTo(db.toString());
+            return da.compareTo(db);
         });
         return out;
     }
 
     /** 预测补货 + 阈值补货合并去重。 */
-    public List<Map<String, Object>> mergedRestock() {
-        Map<Long, Map<String, Object>> merged = new LinkedHashMap<>();
-        var items = dsl.selectFrom(ITEM).where(ITEM.STATUS.eq("active")).fetch();
-
-        for (var it : items) {
-            Map<String, Object> row = null;
+    public List<Views.RestockView> mergedRestock() {
+        Map<Long, Views.RestockView> merged = new LinkedHashMap<>();
+        // 1. 逐物品判断阈值路径与预测路径
+        for (var it : items.findActive()) {
+            Views.RestockView row = null;
             List<String> sources = new ArrayList<>();
-            // 阈值路径
-            if (it.getLowStock() != null && it.getQty().compareTo(it.getLowStock()) <= 0) {
+            // 阈值路径：数量 < 安全库存才进补货清单，等于安全库存视为正常（口径与库存分级一致）
+            if (it.lowStock() != null && it.qty().compareTo(it.lowStock()) < 0) {
                 row = base(it);
                 sources.add("threshold");
             }
             // 预测路径
-            var fc = compute(it, currentAlertDays(it.getId()));
-            if ("predicted".equals(fc.get("status"))) {
+            var fc = compute(it, currentAlertDays(it.id()));
+            if ("predicted".equals(fc.status())) {
                 if (row == null) row = base(it);
                 sources.add("predicted");
-                row.put("daysLeft", fc.get("daysLeft"));
-                row.put("predictedEmptyDate", fc.get("predictedEmptyDate"));
-                row.put("dailyRate", fc.get("dailyRate"));
+                row = new Views.RestockView(row.itemId(), row.name(), row.qty(), row.unit(),
+                        row.locationCode(), fc.daysLeft(), fc.predictedEmptyDate(), fc.dailyRate(),
+                        sources, row.suggestedQty());
             }
             if (row != null) {
-                row.put("sources", sources);
-                if (row.get("suggestedQty") == null) {
-                    row.put("suggestedQty", BigDecimal.ZERO);
-                }
-                merged.put(it.getId(), row);
+                // 统一用维护的 sources 列表重建行（阈值路径 base 的 sources 为空），建议量缺省归零
+                BigDecimal sug = row.suggestedQty() == null ? BigDecimal.ZERO : row.suggestedQty();
+                row = new Views.RestockView(row.itemId(), row.name(), row.qty(), row.unit(),
+                        row.locationCode(), row.daysLeft(), row.predictedEmptyDate(),
+                        row.dailyRate(), sources, sug);
+                merged.put(it.id(), row);
             }
         }
         return new ArrayList<>(merged.values());
@@ -99,12 +107,15 @@ public class ConsumptionService {
 
     /** 单品重算并写缓存 + 生成预测提醒（同日去重）。 */
     @Transactional
-    public Map<String, Object> recalc(Long itemId) {
-        var item = dsl.selectFrom(ITEM).where(ITEM.ID.eq(itemId)).fetchOne();
-        if (item == null) throw AppError.of("E2000", "物品不存在: " + itemId);
-        Map<String, Object> fc = compute(item, currentAlertDays(itemId));
-        upsertProfile(itemId, fc, currentAlertDays(itemId));
-        if ("predicted".equals(fc.get("status"))) {
+    public Views.ForecastView recalc(Long itemId) {
+        var item = items.findById(itemId)
+                .orElseThrow(() -> AppError.of("E2000", "物品不存在: " + itemId));
+        int alert = currentAlertDays(itemId);
+        Views.ForecastView fc = compute(item, alert);
+        consumption.upsertProfile(itemId, fc, alert, LocalDateTime.now());
+        // 每日预测快照（业务日期维度），保留预测历史
+        temporal.saveConsumptionSnapshot(itemId, fc, alert);
+        if ("predicted".equals(fc.status())) {
             createPredictedReminderIfAbsent(itemId, fc);
         }
         return fc;
@@ -112,101 +123,77 @@ public class ConsumptionService {
 
     /** 全量重算（定时巡检 / 启动补算），按 last_scan_date 幂等。 */
     @Transactional
-    public Map<String, Object> recalcAll(String trigger) {
+    public Views.RecalcResultView recalcAll(String trigger) {
         LocalDate today = LocalDate.now();
         String last = cfg.get("last_scan_date");
-        int skipped = 0;
+        // 1. 当日已巡检，幂等跳过
         if ("scheduled".equals(trigger) && today.toString().equals(last)) {
-            // 当日已巡检，幂等跳过
-            var skipResult = new LinkedHashMap<String, Object>();
-            skipResult.put("updated", 0);
-            skipResult.put("predicted", 0);
-            skipResult.put("skippedDedup", 1);
-            skipResult.put("scanDate", today.toString());
-            return skipResult;
+            return new Views.RecalcResultView(0, 0, 1, today.toString());
         }
-        var items = dsl.selectFrom(ITEM).where(ITEM.STATUS.eq("active")).fetch();
+        // 2. 逐物品重算
+        var all = items.findActive();
         int predicted = 0;
-        for (var it : items) {
-            int alert = currentAlertDays(it.getId());
-            Map<String, Object> fc = compute(it, alert);
-            upsertProfile(it.getId(), fc, alert);
-            if ("predicted".equals(fc.get("status"))) {
+        for (var it : all) {
+            int alert = currentAlertDays(it.id());
+            Views.ForecastView fc = compute(it, alert);
+            consumption.upsertProfile(it.id(), fc, alert, LocalDateTime.now());
+            // 每日预测快照（业务日期维度），保留预测历史
+            temporal.saveConsumptionSnapshot(it.id(), fc, alert);
+            if ("predicted".equals(fc.status())) {
                 predicted++;
-                createPredictedReminderIfAbsent(it.getId(), fc);
+                createPredictedReminderIfAbsent(it.id(), fc);
             }
         }
         cfg.set("last_scan_date", today.toString());
-
-        Map<String, Object> out = new LinkedHashMap<>();
-        out.put("updated", items.size());
-        out.put("predicted", predicted);
-        out.put("skippedDedup", skipped);
-        out.put("scanDate", today.toString());
-        return out;
+        return new Views.RecalcResultView(all.size(), predicted, 0, today.toString());
     }
 
     /** 处理预测项：purchased 重置画像 / ignored / deferred。 */
     @Transactional
     public void handle(Long itemId, String action) {
         if (action == null) throw AppError.of("E1000", "缺少处理动作");
+        LocalDateTime now = LocalDateTime.now();
         switch (action) {
             case "purchased" -> {
                 // 采购入库后重置画像缓存，由下一次出库重新积累样本
-                dsl.deleteFrom(CONSUMPTION_PROFILE).where(CONSUMPTION_PROFILE.ITEM_ID.eq(itemId)).execute();
-                markReminderHandled(itemId, "predicted_restock");
+                consumption.deleteProfile(itemId);
+                reminders.markHandled(itemId, "predicted_restock", now);
             }
-            case "ignored" -> markReminderHandled(itemId, "predicted_restock");
-            case "deferred" -> markReminderHandled(itemId, "predicted_restock");
+            case "ignored", "deferred" -> reminders.markHandled(itemId, "predicted_restock", now);
             default -> throw AppError.of("E1000", "未知处理动作: " + action);
         }
     }
 
-    /** 设置单品提醒提前量 L（覆盖全局）。 */
+    /** 设置单品提醒提前量 L（覆盖全局），并触发重算。 */
     @Transactional
     public void setAlertDays(Long itemId, Integer days) {
         if (days == null || days < 0) throw AppError.of("E1000", "提前量须为非负整数");
-        var existing = dsl.selectFrom(CONSUMPTION_PROFILE)
-                .where(CONSUMPTION_PROFILE.ITEM_ID.eq(itemId)).fetchOne();
-        if (existing == null) {
-            dsl.insertInto(CONSUMPTION_PROFILE)
-                    .set(CONSUMPTION_PROFILE.ITEM_ID, itemId)
-                    .set(CONSUMPTION_PROFILE.ALERT_DAYS, days)
-                    .execute();
-        } else {
-            dsl.update(CONSUMPTION_PROFILE)
-                    .set(CONSUMPTION_PROFILE.ALERT_DAYS, days)
-                    .where(CONSUMPTION_PROFILE.ITEM_ID.eq(itemId)).execute();
-        }
+        consumption.setAlertDays(itemId, days);
         recalc(itemId);
     }
 
     // ==================== 计算核心 ====================
 
-    private Map<String, Object> compute(io.github.ricewines.inventory.jooq.tables.records.ItemRecord item, int alertDays) {
+    /** 单品预测计算：基于窗口出库流水与配置口径，返回 ForecastView POJO。 */
+    private Views.ForecastView compute(Entities.Item item, int alertDays) {
+        // 1. 读取口径参数
         int window = cfg.integer("consumption_window_days", 90);
         int minSamples = cfg.integer("consumption_min_samples", 3);
-
         LocalDate today = LocalDate.now();
-        // 业务时间窗口：按 biz_date（可回填）统计，而不是系统写入时间
+        // 2. 业务时间窗口：按 biz_date（可回填）统计，而不是系统写入时间
         LocalDate since = today.minusDays(window);
-
-        var outs = dsl.selectFrom(STOCK_TXN)
-                .where(STOCK_TXN.ITEM_ID.eq(item.getId()))
-                .and(STOCK_TXN.TXN_TYPE.eq("out"))
-                .and(STOCK_TXN.BIZ_DATE.ge(since))
-                .orderBy(STOCK_TXN.BIZ_DATE.asc(), STOCK_TXN.CREATED_AT.asc())
-                .fetch();
-
+        var outs = consumption.findOutTxnsSince(item.id(), since);
+        // 3. 统计样本数、出库总量与首个出库日
         int sampleCount = outs.size();
         BigDecimal totalConsumed = BigDecimal.ZERO;
         LocalDate firstOutDate = null;
         for (var t : outs) {
-            totalConsumed = totalConsumed.add(t.getQtyDelta().abs());
-            if (firstOutDate == null && t.getBizDate() != null) {
-                firstOutDate = t.getBizDate();
+            totalConsumed = totalConsumed.add(t.qtyDelta().abs());
+            if (firstOutDate == null && t.bizDate() != null) {
+                firstOutDate = t.bizDate();
             }
         }
+        // 4. 窗口天数：首个出库日到今天的跨度，限制在 [1, window]
         int windowDays;
         if (firstOutDate == null) {
             windowDays = 0;
@@ -214,120 +201,35 @@ public class ConsumptionService {
             long diff = ChronoUnit.DAYS.between(firstOutDate, today);
             windowDays = (int) Math.max(1, Math.min(window, diff));
         }
-
+        // 5. 调用纯计算核心
         ForecastMath.Result r = ForecastMath.calculate(
-                item.getQty(), item.getLowStock(), item.getTargetStock(),
+                item.qty(), item.lowStock(), item.targetStock(),
                 sampleCount, totalConsumed, windowDays, minSamples, alertDays, today);
-
-        Map<String, Object> out = base(item);
-        out.put("sampleCount", r.sampleCount());
-        out.put("totalConsumed", r.totalConsumed());
-        out.put("windowDays", r.windowDays());
-        out.put("dailyRate", r.dailyRate());
-        out.put("daysLeft", r.daysLeft());
-        out.put("predictedEmptyDate", r.predictedEmptyDate() == null ? null : r.predictedEmptyDate().toString());
-        out.put("suggestedQty", r.suggestedQty());
-        out.put("alertDays", alertDays);
-        out.put("status", r.status());
-        out.put("reason", r.reason());
-        return out;
+        // 6. 组装 ForecastView POJO
+        return new Views.ForecastView(
+                item.id(), item.name(), item.qty(), item.unit(), item.locationCode(),
+                r.sampleCount(), r.totalConsumed(), r.windowDays(), r.dailyRate(),
+                r.daysLeft(), r.predictedEmptyDate() == null ? null : r.predictedEmptyDate().toString(),
+                r.suggestedQty(), alertDays, r.status(), r.reason());
     }
 
-    private Map<String, Object> base(io.github.ricewines.inventory.jooq.tables.records.ItemRecord item) {
-        Map<String, Object> m = new LinkedHashMap<>();
-        m.put("itemId", item.getId());
-        m.put("name", item.getName());
-        m.put("qty", item.getQty());
-        m.put("unit", item.getUnit());
-        m.put("locationCode", item.getLocationCode());
-        return m;
+    /** 构造补货行的基础视图（阈值路径复用）。 */
+    private Views.RestockView base(Entities.Item item) {
+        return new Views.RestockView(item.id(), item.name(), item.qty(), item.unit(),
+                item.locationCode(), null, null, null, new ArrayList<>(), null);
     }
 
+    /** 读取单品提醒提前量 L（画像覆盖值，否则全局默认）。 */
     private int currentAlertDays(Long itemId) {
-        var p = dsl.select(CONSUMPTION_PROFILE.ALERT_DAYS).from(CONSUMPTION_PROFILE)
-                .where(CONSUMPTION_PROFILE.ITEM_ID.eq(itemId)).fetchOne();
-        if (p != null && p.value1() != null && p.value1() > 0) return p.value1();
-        return cfg.integer("consumption_alert_days", 7);
+        Integer override = consumption.findAlertDays(itemId);
+        return override != null ? override : cfg.integer("consumption_alert_days", 7);
     }
 
-    private void upsertProfile(Long itemId, Map<String, Object> fc, int alertDays) {
-        BigDecimal totalConsumed = (BigDecimal) fc.getOrDefault("totalConsumed", BigDecimal.ZERO);
-        Integer sampleCount = (Integer) fc.get("sampleCount");
-        Integer windowDays = (Integer) fc.get("windowDays");
-        BigDecimal dailyRate = (BigDecimal) fc.getOrDefault("dailyRate", BigDecimal.ZERO);
-        Integer daysLeft = (Integer) fc.get("daysLeft");
-        String predictedEmptyDate = (String) fc.get("predictedEmptyDate");
-        LocalDate emptyDate = predictedEmptyDate == null ? null : LocalDate.parse(predictedEmptyDate);
-        String status = (String) fc.get("status");
-        String reason = (String) fc.get("reason");
-        LocalDateTime now = LocalDateTime.now();
-        int sample = sampleCount == null ? 0 : sampleCount;
-        int win = windowDays == null ? 0 : windowDays;
-        String st = status == null ? "idle" : status;
-
-        boolean exists = dsl.fetchCount(CONSUMPTION_PROFILE,
-                CONSUMPTION_PROFILE.ITEM_ID.eq(itemId)) > 0;
-        if (exists) {
-            dsl.update(CONSUMPTION_PROFILE)
-                    .set(CONSUMPTION_PROFILE.SAMPLE_COUNT, sample)
-                    .set(CONSUMPTION_PROFILE.TOTAL_CONSUMED, totalConsumed)
-                    .set(CONSUMPTION_PROFILE.WINDOW_DAYS, win)
-                    .set(CONSUMPTION_PROFILE.DAILY_RATE, dailyRate)
-                    .set(CONSUMPTION_PROFILE.DAYS_LEFT, daysLeft)
-                    .set(CONSUMPTION_PROFILE.PREDICTED_EMPTY_DATE, emptyDate)
-                    .set(CONSUMPTION_PROFILE.ALERT_DAYS, alertDays)
-                    .set(CONSUMPTION_PROFILE.STATUS, st)
-                    .set(CONSUMPTION_PROFILE.REASON, reason)
-                    .set(CONSUMPTION_PROFILE.COMPUTED_AT, now)
-                    .where(CONSUMPTION_PROFILE.ITEM_ID.eq(itemId))
-                    .execute();
-        } else {
-            dsl.insertInto(CONSUMPTION_PROFILE)
-                    .set(CONSUMPTION_PROFILE.ITEM_ID, itemId)
-                    .set(CONSUMPTION_PROFILE.SAMPLE_COUNT, sample)
-                    .set(CONSUMPTION_PROFILE.TOTAL_CONSUMED, totalConsumed)
-                    .set(CONSUMPTION_PROFILE.WINDOW_DAYS, win)
-                    .set(CONSUMPTION_PROFILE.DAILY_RATE, dailyRate)
-                    .set(CONSUMPTION_PROFILE.DAYS_LEFT, daysLeft)
-                    .set(CONSUMPTION_PROFILE.PREDICTED_EMPTY_DATE, emptyDate)
-                    .set(CONSUMPTION_PROFILE.ALERT_DAYS, alertDays)
-                    .set(CONSUMPTION_PROFILE.STATUS, st)
-                    .set(CONSUMPTION_PROFILE.REASON, reason)
-                    .set(CONSUMPTION_PROFILE.COMPUTED_AT, now)
-                    .execute();
-        }
-        // 每日预测快照（业务日期维度），保留预测历史
-        temporal.saveConsumptionSnapshot(itemId, fc, alertDays);
-    }
-
-    private void createPredictedReminderIfAbsent(Long itemId, Map<String, Object> fc) {
+    /** 生成预测提醒（同自然日同物品仅 1 条）。 */
+    private void createPredictedReminderIfAbsent(Long itemId, Views.ForecastView fc) {
         LocalDate today = LocalDate.now();
-        // 同一自然日同一 itemId 仅 1 条 predicted_restock 提醒
-        var existing = dsl.selectFrom(REMINDER)
-                .where(REMINDER.ITEM_ID.eq(itemId))
-                .and(REMINDER.TYPE.eq("predicted_restock"))
-                .and(REMINDER.STATUS.eq("pending"))
-                .fetchStream()
-                .filter(r -> r.getCreatedAt() != null && r.getCreatedAt().toLocalDate().equals(today))
-                .findAny();
-        if (existing.isPresent()) return;
-        String emptyDate = (String) fc.get("predictedEmptyDate");
-        dsl.insertInto(REMINDER)
-                .set(REMINDER.ITEM_ID, itemId)
-                .set(REMINDER.TYPE, "predicted_restock")
-                .set(REMINDER.LEVEL, "warn")
-                .set(REMINDER.DUE_DATE, emptyDate == null ? null : LocalDate.parse(emptyDate))
-                .set(REMINDER.STATUS, "pending")
-                .execute();
-    }
-
-    private void markReminderHandled(Long itemId, String type) {
-        dsl.update(REMINDER)
-                .set(REMINDER.STATUS, "handled")
-                .set(REMINDER.HANDLED_AT, LocalDateTime.now())
-                .where(REMINDER.ITEM_ID.eq(itemId))
-                .and(REMINDER.TYPE.eq(type))
-                .and(REMINDER.STATUS.eq("pending"))
-                .execute();
+        if (reminders.hasPendingOnDate(itemId, "predicted_restock", today)) return;
+        LocalDate dueDate = fc.predictedEmptyDate() == null ? null : LocalDate.parse(fc.predictedEmptyDate());
+        reminders.insertPredicted(itemId, "warn", dueDate);
     }
 }

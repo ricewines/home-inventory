@@ -16,3 +16,6 @@ backend/**/logs/
 .idea/
 *.iml
 .DS_Store
+
+# 前端依赖锁文件（不入库，避免多端依赖锁差异；安装统一用 npm install）
+frontend/package-lock.json

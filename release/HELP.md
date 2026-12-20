@@ -6,6 +6,7 @@
 > Maven 坐标：`io.github.ricewines:inventory-*`
 > npm 包名：`inventory-frontend`
 > 统一版本环境变量：`INVENTORY_VERSION`（与 `deploy/` 的 Docker 发布共用）
+> 本文件是**发布操作手册**（实际执行文档）；目录定位与文件清单见 [README.md](README.md)。
 
 ## 目录
 
@@ -25,25 +26,7 @@
 
 执行发布或构建前，先完成 JDK、Node、版本号与凭据环境变量配置。发布目录位于工程根的 `release/`。
 
-### 1. macOS
-
-读取 `release/version.txt`，配置 JDK 21 与版本变量：
-
-```shell
-cd ~/IdeaProjects/ricewines/home-inventory
-export INVENTORY_VERSION=$(cat release/version.txt | tr -d '\n' | tr -d ' ')
-export JAVA_HOME="~/Library/Java/JavaVirtualMachines/openjdk-21/Contents/Home"
-export PATH="$HOME/AppData/Roaming/JetBrains/IntelliJIdea2026.3/node/versions/26.13.1/bin:$PATH"
-
-# 校验配置
-echo "INVENTORY_VERSION=$INVENTORY_VERSION"
-echo "JAVA_HOME=$JAVA_HOME"
-"$JAVA_HOME/bin/java" -version
-mvn -v
-node -v && npm -v
-```
-
-### 2. Windows 11 PowerShell
+### Windows 11 PowerShell
 
 #### 配置环境变量
 
@@ -87,17 +70,15 @@ cd ~\IdeaProjects\ricewines\home-inventory;
 
 ## 二、版本管理
 
-`release/version.txt` 是唯一版本源。发布前把它写入全部 Maven 模块与前端 `package.json`，保持三处版本一致。
+`version.txt` 是唯一版本源。发布前把它写入全部 Maven 模块与前端 `package.json`，保持三处版本一致。
 
-### 1. 确定版本号（唯一版本源：release/version.txt）
+### 1. 确定版本号（唯一版本源：version.txt）
 
-`release/version.txt` 是唯一权威版本源，**发布前必须存在且不能删除**。首次发布或升版本时，先改它，再由它驱动 Maven 与前端版本：
+`version.txt` 是唯一权威版本源，**发布前必须存在且不能删除**。首次发布或升版本时，先改它，再由它驱动 Maven 与前端版本：
 
 ```powershell
 # 升版本示例：把 1.0.0 改为 1.0.1（只改这一处，下面第 2/3 步会自动同步）
-Set-Content release\version.txt -Value "1.0.1" -NoNewline -Encoding utf8;
-$env:INVENTORY_VERSION = (Get-Content release\version.txt -Raw).Trim();
-echo "INVENTORY_VERSION=$env:INVENTORY_VERSION";
+Set-Content version.txt -Value "$env:INVENTORY_VERSION" -NoNewline -Encoding utf8;
 ```
 
 > 常见错误：只更新了 `backend/pom.xml` 和 `frontend/package.json` 却漏掉 `version.txt`，或误删了 `version.txt`，都会导致第 4 步校验失败。三处版本必须一致。
@@ -125,10 +106,10 @@ cd ..;
 
 ### 4. 版本一致性校验
 
-以 `release/version.txt` 为权威版本源，读取三处版本逐一比对。注意：`package.json` 含中文且无 BOM，Windows PowerShell 5.1 下必须加 `-Encoding UTF8`，否则 `Get-Content -Raw` 按 GBK 解码会乱码，导致 `ConvertFrom-Json` 失败、`$pkgVersion` 取到空值而误报"版本不一致"。
+以 `version.txt` 为权威版本源，读取三处版本逐一比对。注意：`package.json` 含中文且无 BOM，Windows PowerShell 5.1 下必须加 `-Encoding UTF8`，否则 `Get-Content -Raw` 按 GBK 解码会乱码，导致 `ConvertFrom-Json` 失败、`$pkgVersion` 取到空值而误报"版本不一致"。
 
 ```powershell
-$versionTxt = (Get-Content release\version.txt -Raw).Trim();
+$versionTxt = (Get-Content version.txt -Raw).Trim();
 $pkgVersion = (Get-Content frontend\package.json -Raw -Encoding UTF8 | ConvertFrom-Json).version;
 $pomVersion = ([xml](Get-Content backend\pom.xml -Raw -Encoding UTF8)).project.version;
 Write-Host "version.txt : $versionTxt";
@@ -240,7 +221,7 @@ npm config set //registry.npmjs.org/:_authToken "$env:NPM_TOKEN"
 
 ```powershell
 cd frontend;
-npm ci;
+npm install --no-audit --no-fund;
 npm test;
 npm run build;
 npm pack --dry-run;            # 预览将发布的文件清单
@@ -327,7 +308,7 @@ gpg --keyserver keys.openpgp.org --send-keys <KEY_ID>;
 2. 导入 GPG 私钥、配置 JDK 21 与 Central server-id；
 3. `mvn clean deploy -Dspring-boot.repackage.skip=true` → Maven Central；
 4. `mvn site:site` + `mvn site:stage` + `mvn scm-publish:publish-scm` → gh-pages；
-5. `npm ci && npm run build && npm publish --access public` → npm。
+5. `npm install && npm run build && npm publish --access public` → npm。
 
 需在 GitHub 仓库 **Settings → Secrets and variables → Actions** 配置：
 
@@ -348,7 +329,7 @@ gpg --keyserver keys.openpgp.org --send-keys <KEY_ID>;
 
 | # | 检查项 | 命令 / 位置 |
 |---|---|---|
-| 1 | 版本号三处一致 | `release/version.txt` = `backend/pom.xml` = `frontend/package.json` |
+| 1 | 版本号三处一致 | `version.txt` = `backend/pom.xml` = `frontend/package.json` |
 | 2 | 后端测试通过 | `cd backend && mvn test`（JDK 21） |
 | 3 | 前端测试与构建通过 | `cd frontend && npm test && npm run build` |
 | 4 | GPG 公钥已上传 | `gpg --keyserver keyserver.ubuntu.com --send-keys <KEY_ID>` |

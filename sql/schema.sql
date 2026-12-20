@@ -228,6 +228,7 @@ INSERT INTO category (name, default_years) VALUES
     ('图书音像', 20),
     ('食品',     0),
     ('日化',     0),
+    ('药品',     0),
     ('其他',     5)
 ON CONFLICT (name) DO NOTHING;
 

@@ -1,6 +1,6 @@
 @echo off
 rem ================================================================
-rem Start Eureka 3-node peer cluster: peer1=8761, peer2=8762, peer3=8763
+rem Start Eureka 3-node peer cluster: peer1=5110, peer2=5111, peer3=5112
 rem Usage: scripts\start-cluster.cmd
 rem Each peer runs in its own minimized window (close window to stop it).
 rem ================================================================
@@ -38,18 +38,18 @@ if not defined JAR (
 echo [INFO] Jar: %JAR%
 
 rem ---------- start 3 peers (chixuehuidocker cluster profile + localhost overrides) ----------
-call :start_peer peer1 8761
-call :start_peer peer2 8762
-call :start_peer peer3 8763
+call :start_peer peer1 5110
+call :start_peer peer2 5111
+call :start_peer peer3 5112
 
 echo [INFO] Waiting for 3 peers to be ready ...
-call :wait_port 8761
-call :wait_port 8762
-call :wait_port 8763
+call :wait_port 5110
+call :wait_port 5111
+call :wait_port 5112
 
 echo.
 echo [OK] Eureka cluster started ^(3-node peer replication^)
-echo      Console: http://localhost:8761/ ^| http://localhost:8762/ ^| http://localhost:8763/
+echo      Console: http://localhost:5110/ ^| http://localhost:5111/ ^| http://localhost:5112/
 echo      Logs   : %LOG_DIR%
 echo      Stop   : close the 3 minimized "eureka-peerN" windows
 exit /b 0
@@ -65,11 +65,11 @@ exit /b 0
 set "PROFILE=%~1"
 set "PORT=%~2"
 if "%PROFILE%"=="peer1" (
-  set "EUREKA_DEFAULT_ZONE=http://localhost:8762/eureka/,http://localhost:8763/eureka/"
+  set "EUREKA_DEFAULT_ZONE=http://localhost:5111/eureka/,http://localhost:5112/eureka/"
 ) else if "%PROFILE%"=="peer2" (
-  set "EUREKA_DEFAULT_ZONE=http://localhost:8761/eureka/,http://localhost:8763/eureka/"
+  set "EUREKA_DEFAULT_ZONE=http://localhost:5110/eureka/,http://localhost:5112/eureka/"
 ) else (
-  set "EUREKA_DEFAULT_ZONE=http://localhost:8761/eureka/,http://localhost:8762/eureka/"
+  set "EUREKA_DEFAULT_ZONE=http://localhost:5110/eureka/,http://localhost:5111/eureka/"
 )
 set "EUREKA_PORT=%PORT%"
 set "EUREKA_HOST=localhost"

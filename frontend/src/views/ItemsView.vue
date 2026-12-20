@@ -17,13 +17,12 @@
           clearable
           style="flex: 1; min-width: 180px; padding: 6px 10px; background: #f4f8f6; border-radius: 10px"
           @keyup.enter="load(1)"
-          @clear="load(1)"
-        />
-        <select v-model="filters.categoryId" class="select" @change="load(1)">
+          @clear="load(1)" name="filters-keyword" id="filters-keyword" autocomplete="off" />
+        <select v-model="filters.categoryId" class="select" @change="load(1)" name="filters-category-id" id="filters-category-id" autocomplete="off">
           <option value="">全部分类</option>
           <option v-for="c in categories" :key="c.id" :value="String(c.id)">{{ c.name }}</option>
         </select>
-        <select v-model="filters.status" class="select" @change="load(1)">
+        <select v-model="filters.status" class="select" @change="load(1)" name="filters-status" id="filters-status" autocomplete="off">
           <option value="">在用</option>
           <option value="archived">已归档</option>
         </select>
@@ -41,15 +40,29 @@
         <div class="row-between" style="align-items: flex-start">
           <div style="min-width: 0">
             <div class="item-name">{{ it.name }}</div>
-            <div class="item-meta">
-              <span class="code-chip">{{ it.locationCode }}</span>
+            <div v-if="it.brand || it.model" class="item-meta">
               <span v-if="it.brand">{{ it.brand }}</span>
               <span v-if="it.model">{{ it.model }}</span>
             </div>
+            <!-- 所在位置：直接展示五级中文全路径，点击跳转到位置页并定位该物品 -->
+            <button
+              class="loc-link"
+              type="button"
+              :title="`点击查看「${it.name}」所在位置（${it.locationCode}）`"
+              @click="goLocation(it)"
+            >
+              <van-icon name="location-o" size="13" />
+              <span class="loc-link-name">{{ locationPathOf(it.locationCode, pathMap) }}</span>
+              <span class="code-chip">{{ it.locationCode }}</span>
+            </button>
           </div>
           <div style="text-align: right; flex: none">
             <div class="mono" style="font-size: 18px; font-weight: 700">{{ it.qty }}<span style="font-size: 12px; font-weight: 500">{{ it.unit }}</span></div>
-            <span v-if="it.stockStatus === 'low'" class="pill pill-danger">低于安全线</span>
+            <span
+              v-if="it.stockStatus === 'low'"
+              class="pill pill-warn"
+              :title="`当前数量 ${it.qty}${it.unit} 低于安全库存 ${it.lowStock}${it.unit}（数量 < 安全库存才提示补货，等于安全库存为正常；属正常提醒而非报错；与目标库存无关）`"
+            >低于安全库存</span>
           </div>
         </div>
 
@@ -63,7 +76,7 @@
           <span v-if="it.currentValue != null" class="pill pill-muted">估值 ¥{{ it.currentValue }}</span>
         </div>
 
-        <div class="row" style="gap: 8px; margin-top: 2px">
+        <div class="row wrap" style="gap: 8px; margin-top: 2px">
           <van-button size="small" type="primary" plain @click="openStock(it)">领用/盘点</van-button>
           <van-button size="small" plain @click="$router.push(`/items/${it.id}/edit`)">编辑</van-button>
           <van-button size="small" plain @click="showTxns(it)">流水</van-button>
@@ -101,7 +114,7 @@
         </template>
 
         <div style="margin-top: 12px">
-          <van-field v-model="stockNote" placeholder="备注（选填，如：日常领用）" style="background: #f4f8f6; border-radius: 10px; padding: 8px 12px" />
+          <van-field v-model="stockNote" placeholder="备注（选填，如：日常领用）" style="background: #f4f8f6; border-radius: 10px; padding: 8px 12px" name="stock-note" id="stock-note" autocomplete="off" />
         </div>
         <van-button block round type="primary" style="margin-top: 14px" :loading="saving" @click="submitStock">
           确认{{ stockMode === 'use' ? '领用' : '盘点' }}
@@ -136,17 +149,22 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { showConfirmDialog, showToast } from 'vant'
-import { itemApi, systemApi } from '@/api'
+import { itemApi, locationApi, systemApi } from '@/api'
 import { useAppStore } from '@/stores/app'
-import type { Category, Item, StockTxn } from '@/types'
+import { buildLocationPathMap, locationPathOf } from '@/utils/location'
+import type { Category, Item, LocationNode, StockTxn } from '@/types'
 
 const route = useRoute()
+const router = useRouter()
 const app = useAppStore()
 
 const items = ref<Item[]>([])
 const categories = ref<Category[]>([])
+// 位置树：用于把物品的 locationCode 翻译成中文全路径，并提供跳转定位
+const locationTree = ref<LocationNode[]>([])
+const pathMap = computed(() => buildLocationPathMap(locationTree.value))
 const total = ref(0)
 const page = ref(1)
 const size = ref(24)
@@ -195,6 +213,11 @@ function expiryLabel(it: Item) {
   if (it.expiryStatus === 'expired') return `已过期 ${Math.abs(it.daysLeft || 0)} 天`
   if (it.daysLeft === 0) return '今天到期'
   return `${it.daysLeft} 天后到期`
+}
+
+/** 跳到位置页并定位到该物品所在位置（展开位置树并高亮物品卡片） */
+function goLocation(it: Item) {
+  router.push({ path: '/locations', query: { code: it.locationCode, item: String(it.id) } })
 }
 
 function openStock(it: Item) {
@@ -259,9 +282,12 @@ function formatTime(s: string) {
 
 onMounted(async () => {
   try {
-    categories.value = await systemApi.categories()
+    // 并行载入分类与位置树：分类用于筛选，位置树用于把编码翻译为中文全路径
+    const [cats, tree] = await Promise.all([systemApi.categories(), locationApi.tree()])
+    categories.value = cats
+    locationTree.value = tree
   } catch {
-    // 分类加载失败不阻断主流程
+    // 分类/位置树加载失败不阻断主流程
   }
   await load()
 })

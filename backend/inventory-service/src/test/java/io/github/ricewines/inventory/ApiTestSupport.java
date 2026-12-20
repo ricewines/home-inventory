@@ -23,8 +23,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 /**
  * 接口集成测试基类：真实 Spring 上下文 + Flyway 内存 H2 + 完整安全过滤链，每个测试方法事务回滚。
+ * <p>
+ * 显式声明 classes = InventoryServiceApplication.class：不依赖“从测试包向上搜索
+ * @SpringBootConfiguration”的隐式发现逻辑，避免增量编译产生残缺 target/classes
+ * （缺少启动类字节码）时全部集成测试以 initializationError 失败。
  */
-@SpringBootTest
+@SpringBootTest(classes = InventoryServiceApplication.class)
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 @Transactional

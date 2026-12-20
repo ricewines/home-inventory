@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # ================================================================
 # 一键启动本地 3 节点 Eureka 集群（仅本地联调集群时使用；日常调试直接单机启动即可）
-# 使用 chixuehuidocker 集群配置 + EUREKA_* 环境变量覆盖为 localhost:8761/8762/8763
+# 使用 chixuehuidocker 集群配置 + EUREKA_* 环境变量覆盖为 localhost:5110/5111/5112
 # 用法：scripts/start-cluster.sh
 # 兼容：Linux / macOS / Windows Git Bash
 # 作者：池老师
@@ -108,9 +108,9 @@ start_peer() {
     return 0
   fi
 
-  # 集群配置位于 application-chixuehuidocker.yml，通过 EUREKA_* 覆盖为 localhost 端口
+  # 集群配置位于 application.yml 的 chixuehuidocker profile 段，通过 EUREKA_* 覆盖为 localhost 端口
   local zone="" other op
-  for other in 8761 8762 8763; do
+  for other in 5110 5111 5112; do
     op="$other"
     [ "$op" = "$port" ] && continue
     zone="${zone:+$zone,}http://localhost:$op/eureka/"
@@ -125,14 +125,14 @@ start_peer() {
   echo $! >"$pid_file"
 }
 
-start_peer peer1 8761
-start_peer peer2 8762
-start_peer peer3 8763
+start_peer peer1 5110
+start_peer peer2 5111
+start_peer peer3 5112
 
 # ---------- 等待健康检查通过 ----------
 echo "[INFO] 等待三节点就绪 ..."
 FAILED=0
-for peer in peer1:8761 peer2:8762 peer3:8763; do
+for peer in peer1:5110 peer2:5111 peer3:5112; do
   name="${peer%%:*}"
   port="${peer##*:}"
   ok=""
@@ -158,6 +158,6 @@ fi
 
 echo
 echo "[OK] Eureka 集群已启动（3 节点对等复制）"
-echo "     Eureka 控制台：http://localhost:8761/  |  http://localhost:8762/  |  http://localhost:8763/"
+echo "     Eureka 控制台：http://localhost:5110/  |  http://localhost:5111/  |  http://localhost:5112/"
 echo "     日志目录：$LOG_DIR"
 echo "     停止集群：$MODULE_DIR/scripts/stop-cluster.sh"

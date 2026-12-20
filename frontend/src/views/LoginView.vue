@@ -16,9 +16,12 @@
 
       <van-form @submit="onSubmit">
         <van-cell-group inset>
+          <!-- 账号字段声明 autocomplete="username"，密码按登录/注册模式区分语义，避免浏览器误填充 -->
           <van-field
             v-model="form.username"
             name="username"
+            id="login-username"
+            autocomplete="username"
             label="账号"
             placeholder="请输入账号"
             :rules="[{ required: true, message: '请输入账号' }]"
@@ -27,6 +30,8 @@
             v-if="mode === 'register'"
             v-model="form.displayName"
             name="displayName"
+            id="login-display-name"
+            autocomplete="nickname"
             label="显示名"
             placeholder="家人看到的名字，如：爸爸"
           />
@@ -34,6 +39,8 @@
             v-model="form.password"
             type="password"
             name="password"
+            id="login-password"
+            :autocomplete="mode === 'login' ? 'current-password' : 'new-password'"
             label="密码"
             placeholder="请输入密码"
             :rules="[{ required: true, message: '请输入密码' }]"

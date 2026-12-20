@@ -1,11 +1,14 @@
 # ================================================================
-# Eureka 注册中心 - 本地单机模式（默认）
-#   本地调试：单节点 8761，不向自身注册、不拉取注册表。
-#   Docker 部署：使用 chixuehuidocker profile（3 节点对等集群），
-#   配置见 application-chixuehuidocker.yml 与 deploy/docker-compose.yaml。
+# Eureka 注册中心配置（单文件 + 多文档 profile）
+#   第一段（默认）：本地单机模式 —— 单节点 5102，不向自身注册、不拉取注册表
+#   第二段（chixuehuidocker）：Docker 集群 peer1 默认
+#   第三/四段（peer2/peer3）：与 chixuehuidocker 组合激活，覆盖各自节点地址
+#   原 application-chixuehuidocker.yml 已合并进本文件。
+# 池老师出品
 # ================================================================
 server:
-  port: 8761
+  # 本地运行环境端口（5100~5199 段）；Docker 集群由 chixuehuidocker 段覆盖为容器内 8761
+  port: 5102
 
 spring:
   application:
@@ -19,7 +22,7 @@ eureka:
     register-with-eureka: false
     fetch-registry: false
     service-url:
-      defaultZone: http://localhost:8761/eureka/
+      defaultZone: http://localhost:5102/eureka/
   server:
     # 单机模式关闭自我保护：调试时异常下线的实例可及时剔除
     enable-self-preservation: false
@@ -29,3 +32,77 @@ management:
     web:
       exposure:
         include: health,info
+
+---
+# ================================================================
+# Eureka 注册中心 - Docker 集群模式（3 节点 peer 对等复制注册表）
+# 仅在 spring.profiles.active 包含 chixuehuidocker 时生效：
+#   peer1: --spring.profiles.active=chixuehuidocker
+#   peer2: --spring.profiles.active=chixuehuidocker,peer2
+#   peer3: --spring.profiles.active=chixuehuidocker,peer3
+# 容器内统一监听 8761，节点间通过 compose 服务名互访（inventory-eureka-peerN）。
+# 本地模拟三节点时可用 EUREKA_PORT / EUREKA_HOST / EUREKA_MY_URL / EUREKA_DEFAULT_ZONE 覆盖。
+# ================================================================
+spring:
+  config:
+    activate:
+      on-profile: chixuehuidocker
+
+server:
+  port: ${EUREKA_PORT:8761}
+
+eureka:
+  instance:
+    hostname: ${EUREKA_HOST:inventory-eureka-peer1}
+  client:
+    # 集群节点既是 Server 也是彼此的 Client：需注册到其他 peer 并拉取注册表
+    register-with-eureka: true
+    fetch-registry: true
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://inventory-eureka-peer2:8761/eureka/,http://inventory-eureka-peer3:8761/eureka/}
+  server:
+    # 按完整 URL 精确识别自身，避免同机多端口部署时只按 host 比对把其余 peer 误判为自身
+    my-url: ${EUREKA_MY_URL:http://inventory-eureka-peer1:8761/eureka/}
+    # 集群模式开启自我保护，避免网络抖动时误剔除健康实例
+    enable-self-preservation: true
+    eviction-interval-timer-in-ms: 60000
+    # peer 节点列表刷新周期（毫秒）
+    peer-eureka-nodes-update-interval-ms: 60000
+
+---
+# peer2：向 peer1 / peer3 注册与同步
+spring:
+  config:
+    activate:
+      on-profile: peer2
+
+server:
+  port: ${EUREKA_PORT:8761}
+
+eureka:
+  instance:
+    hostname: ${EUREKA_HOST:inventory-eureka-peer2}
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://inventory-eureka-peer1:8761/eureka/,http://inventory-eureka-peer3:8761/eureka/}
+  server:
+    my-url: ${EUREKA_MY_URL:http://inventory-eureka-peer2:8761/eureka/}
+
+---
+# peer3：向 peer1 / peer2 注册与同步
+spring:
+  config:
+    activate:
+      on-profile: peer3
+
+server:
+  port: ${EUREKA_PORT:8761}
+
+eureka:
+  instance:
+    hostname: ${EUREKA_HOST:inventory-eureka-peer3}
+  client:
+    service-url:
+      defaultZone: ${EUREKA_DEFAULT_ZONE:http://inventory-eureka-peer1:8761/eureka/,http://inventory-eureka-peer2:8761/eureka/}
+  server:
+    my-url: ${EUREKA_MY_URL:http://inventory-eureka-peer3:8761/eureka/}

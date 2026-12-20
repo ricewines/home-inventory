@@ -26,6 +26,9 @@ public final class Dtos {
         String barcode, String note, String status
     ) {}
 
+    /** 物品分页查询条件：Service 只组装本 POJO，jOOQ 条件由 Repository 内部翻译。 */
+    public record ItemQuery(String keyword, Long categoryId, String locationCode, String status) {}
+
     public record StockInput(String txnType, java.math.BigDecimal delta,
                              java.math.BigDecimal qtyAfter, String note, String bizDate) {}
 

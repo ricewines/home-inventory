@@ -92,6 +92,8 @@ class InventoryApiTest extends ApiTestSupport {
                 .andExpect(jsonPath("$.code").value("0"))
                 .andExpect(jsonPath("$.data.name").value("测试抽纸"))
                 .andExpect(jsonPath("$.data.status").value("active"))
+                // 口径回归：qty=2 恰好等于 lowStock=2，新口径下应为 normal（数量 < 安全库存才算低）
+                .andExpect(jsonPath("$.data.stockStatus").value("normal"))
                 .andReturn();
         Number id = read(created, "$.data.id");
         assertThat(id.longValue()).isPositive();

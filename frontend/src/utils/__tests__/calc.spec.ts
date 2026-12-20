@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { calcDailyRate, calcUnitPrice, daysLeftFromRate, toNumberOrNull } from '@/utils/calc'
+import {
+  calcBinary, calcDailyRate, calcUnitPrice, daysLeftFromRate, formatCalcResult, toNumberOrNull
+} from '@/utils/calc'
 
 describe('录入计算器工具', () => {
   it('单价 = 总价 ÷ 数量', () => {
@@ -43,5 +45,24 @@ describe('录入计算器工具', () => {
     expect(toNumberOrNull('')).toBeNull()
     expect(toNumberOrNull('   ')).toBeNull()
     expect(toNumberOrNull('abc')).toBeNull()
+  })
+
+  it('简易计算器四则运算', () => {
+    expect(calcBinary(6, '+', 3)).toBe(9)
+    expect(calcBinary(6, '-', 3)).toBe(3)
+    expect(calcBinary(6, '*', 3)).toBe(18)
+    expect(calcBinary(6, '/', 3)).toBe(2)
+  })
+
+  it('简易计算器：除数为 0 或非有限数返回 null', () => {
+    expect(calcBinary(6, '/', 0)).toBeNull()
+    expect(calcBinary(Number.NaN, '+', 1)).toBeNull()
+  })
+
+  it('计算结果格式化：整数不带小数点，小数去尾零，错误值提示', () => {
+    expect(formatCalcResult(9)).toBe('9')
+    expect(formatCalcResult(2.5)).toBe('2.5')
+    expect(formatCalcResult(1 / 3)).toBe('0.333333')
+    expect(formatCalcResult(null)).toBe('错误')
   })
 })

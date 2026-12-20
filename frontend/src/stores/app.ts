@@ -1,14 +1,25 @@
 import { defineStore } from 'pinia'
 import { ref } from 'vue'
 import type { DeviceMode } from '@/types'
+import { collectDeviceEnv, detectDevice } from '@/utils/device'
 
 const MODE_KEY = 'hi_device_mode'
 
+/**
+ * 依据浏览器设备信息（UA/平台/触摸点）识别设备形态，而非仅凭窗口宽度。
+ * 打印采集到的设备信息与识别结果，便于定位"没有识别到平板"类反馈。
+ */
 function guessDevice(): DeviceMode {
-  const w = window.innerWidth
-  if (w < 768) return 'mobile'
-  if (w < 1180) return 'tablet'
-  return 'desktop'
+  const env = collectDeviceEnv()
+  const mode: DeviceMode = detectDevice(env)
+  // 打印设备信息日志：UA、平台、触摸点、屏幕宽度与最终判定
+  console.info('[设备识别] 浏览器信息：', {
+    userAgent: env.userAgent,
+    platform: env.platform,
+    maxTouchPoints: env.maxTouchPoints,
+    screenWidth: env.screenWidth
+  }, '→ 判定设备形态：', mode)
+  return mode
 }
 
 export const useAppStore = defineStore('app', () => {

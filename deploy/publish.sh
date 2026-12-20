@@ -133,14 +133,11 @@ ARTIFACTS=(
 )
 
 # ---------- 4. 构建前端 ----------
-step "构建前端（npm ci + npm run build）"
+step "构建前端（npm install + npm run build）"
 (
   cd "$SRC/frontend"
-  if [ -f package-lock.json ]; then
-    "$NPM_BIN" ci --prefer-offline --no-audit --no-fund
-  else
-    "$NPM_BIN" install --prefer-offline --no-audit --no-fund
-  fi
+  # package-lock.json 不入库，统一用 npm install 安装依赖
+  "$NPM_BIN" install --prefer-offline --no-audit --no-fund
   "$NPM_BIN" run build
 )
 
